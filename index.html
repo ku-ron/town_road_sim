@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<title>街と道の地形シミュレーション 動画版</title>
+<meta name="claude:search" content="架空の地形から川・気候・街・道が育っていく様子を眺める地図シミュレーション。端が陸や海で隣国につながるランダムな地形も作れる。侵食で刻まれた山と蛇行する川の上で、人と荷の流れから街が自然に生まれる。本の規則どおりに置く方式にも切り替えられる。山を盛る・削る編集、年代スライダー、年代記、MP4動画の保存つき。Fantasy map generator, world building, erosion and settlement simulator.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Antique&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d2830);--ink:light-dark(#10272e,#e9f1ee);--sub:light-dark(#4c646b,#a3bbbd);--line:light-dark(#c9d6d8,#2b4b55);--sea:#1d5566;--acc:light-dark(#b8321f,#ff8a6b);--accbg:#b8321f;--soft:light-dark(#eaf1f0,#153742)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Zen Kaku Gothic New","Hiragino Sans","Noto Sans JP",sans-serif;overflow-x:clip}
+h1,h2,.year{font-family:"Zen Antique","Hiragino Mincho ProN","Noto Serif CJK JP",serif;font-weight:400;line-height:1.1;margin:0}
+button,select,input{font:inherit;color:inherit}
+button,select{min-height:44px;padding:0 14px;border:1px solid var(--line);background:var(--bg);border-radius:4px;cursor:pointer}
+button[aria-pressed=true],button.main{background:var(--accbg);border-color:var(--accbg);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #e8a33d;outline-offset:2px}
+input[type=range],input[type=checkbox]{accent-color:var(--accbg)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+.top{background:var(--sea);color:#fff;padding:16px max(16px,2.5vw);display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}
+.top h1{font-size:clamp(24px,2vw,38px);margin-right:auto}
+.top label{display:flex;align-items:center;gap:8px;font-size:15px}
+.top select,.top button{background:#fff;color:#10272e;border-color:#fff}
+.stage{display:grid;grid-template-columns:minmax(0,1fr)}
+.map{position:relative;background:var(--sea)}
+.map canvas{display:block;width:100%;height:auto;touch-action:pan-y}
+.map canvas.edit{touch-action:none;cursor:crosshair}
+#busy{position:absolute;inset:0;display:grid;place-items:center;background:#1d5566cc;color:#fff;font-size:18px}
+#busy[hidden]{display:none}
+.side{padding:18px max(16px,2.5vw);display:flex;flex-direction:column;gap:14px}
+.year{font-size:46px}.year small{font-size:20px;margin-left:4px}
+.st{display:flex;gap:18px;flex-wrap:wrap;margin:0}.st div{display:flex;flex-direction:column-reverse}
+.st dt{font-size:14px;color:var(--sub)}.st dd{margin:0;font-size:21px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.2}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#yr{width:100%;height:32px;margin:0}
+#log{list-style:none;margin:0;padding:0;font-size:15px;height:216px;overflow:auto;border-top:1px solid var(--line)}
+#log li{display:grid;grid-template-columns:3.8em 1fr;padding:5px 0;border-bottom:1px solid var(--line);line-height:1.45}
+#log b{font-weight:500;color:var(--acc);font-variant-numeric:tabular-nums}
+.bar{padding:12px max(16px,2.5vw);background:var(--soft);display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
+.bar label{display:flex;gap:6px;align-items:center;min-height:44px}
+#info{flex:1 1 300px;font-size:15px;min-height:3.2em;display:flex;align-items:center}
+@media(min-width:1000px){.stage{grid-template-columns:minmax(0,1fr) 330px}.side{padding:18px 20px}#log{flex:1 1 0;height:auto;min-height:120px}}
+</style>
+<header class="top"><h1>街と道の地形シミュレーション</h1>
+<label>地形 <select id="preset"><option value="free">ランダム</option><option value="range" selected>大山脈</option><option value="wall">山脈の壁</option><option value="basin">盆地</option><option value="inner">内海</option><option value="isle">島</option></select></label>
+<label>街のでき方 <select id="o_nat"><option value="1">自然発生</option><option value="0">本の規則</option></select></label>
+<label>気候 <select id="zone"><option value="wet">湿潤</option><option value="mid" selected>中間</option><option value="dry">乾燥</option></select></label>
+<label>風 <select id="wind"><option value="1">西風</option><option value="-1">東風</option></select></label>
+<button id="new">別の地形にする</button></header>
+<main>
+<div class="stage"><div class="map"><canvas id="c" width="1440" height="900" role="img" aria-label="地形と街と道の地図"></canvas><div id="busy">地形を計算しています…</div></div>
+<div class="side"><div class="year"><span id="y">0</span><small>年</small></div>
+<dl class="st"><div><dt>街と宿</dt><dd id="s1">0</dd></div><div><dt>総人口</dt><dd id="s2">0</dd></div><div><dt>道の長さ</dt><dd id="s3">0 km</dd></div></dl>
+<input id="yr" type="range" min="0" max="600" value="0" aria-label="年代">
+<div class="row"><button id="play" class="main">再生</button><button id="zero">最初から</button><select id="sp" aria-label="速さ"><option value="5">ゆっくり</option><option value="12" selected>ふつう</option><option value="40">速い</option></select><button id="vopen">動画を保存</button></div>
+<ul id="log" aria-label="年代記"></ul></div></div>
+<div class="bar"><button data-m="look" aria-pressed="true">調べる</button><button data-m="up" aria-pressed="false">山を盛る</button><button data-m="down" aria-pressed="false">削る</button><button data-m="gate" aria-pressed="false">出入口を置く</button><button id="undo" disabled>元に戻す</button>
+<label><input type="checkbox" id="cand" checked>本の三つの立地</label><label><input type="checkbox" id="goods">人と荷の流れ(紫は泊まる所)</label><label><input type="checkbox" id="climate">気候を塗る</label>
+<label>地図の番号 <input id="num" type="number" min="0" max="99999" inputmode="numeric"></label>
+<div id="info" aria-live="polite"></div></div>
+<style>
+#num{width:6.5em;min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:4px;background:var(--bg);font-size:16px}
+#vd{border:0;border-radius:6px;padding:24px;width:min(92vw,560px);background:var(--bg);color:var(--ink)}#vd::backdrop{background:#0d2830b3}
+#vd h2{font-size:28px;margin-bottom:12px}#vd p{margin:0 0 14px}#vd label{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+#vd video{display:block;width:100%;margin-bottom:14px;background:var(--sea)}#vd progress{width:100%;height:14px;accent-color:var(--accbg)}[hidden]{display:none!important}
+</style>
+<dialog id="vd" aria-labelledby="vh"><h2 id="vh">動画を保存</h2>
+<div id="v_set"><p>いま表示している地図の歴史を、0年から600年まで動画にします。印や流れの表示は、いまの設定のままです。</p>
+<label>長さ <select id="vlen"><option value="15">15秒</option><option value="30" selected>30秒</option><option value="60">60秒</option></select></label></div>
+<div id="v_run" hidden><p id="vmsg" aria-live="polite">動画を作っています…</p><progress id="vbar" max="1" value="0"></progress></div>
+<video id="vout" controls muted playsinline hidden></video><p id="verr" role="status" hidden></p>
+<div class="row"><button id="vgo" class="main">動画を作る</button><button id="vsave" class="main" hidden>この動画を保存</button><button id="vclose">閉じる</button></div></dialog>
+<style>
+.rules{padding:clamp(28px,4vw,52px) max(16px,2.5vw)}
+.rules h2{font-size:32px;margin-bottom:8px}.rules>p{margin:0 0 22px;max-width:44em}
+.rules ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:26px 30px}
+.rules li{border-top:2px solid var(--ink);padding-top:10px}
+.rules h3{margin:0 0 4px;font-size:18px;line-height:1.4}.rules li p{margin:0 0 8px;font-size:15px}
+.rules .k{font-size:14px;color:var(--sub);margin:0}.rules .v{font-weight:700;color:var(--acc)}
+.rules label{display:flex;gap:8px;align-items:center;min-height:36px;font-size:15px}
+</style>
+<style>
+.gt{padding:20px max(16px,2.5vw) 24px;border-bottom:1px solid var(--line)}.gt h2{font-size:26px;margin-bottom:6px}.gt p{margin:0 0 12px;max-width:46em}
+#gl{list-style:none;margin:0 0 12px;padding:0}#gl li{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}#gl b{min-width:9.5em}
+#gl label{display:flex;gap:6px;align-items:center}#gl input{width:5.4em;min-height:44px;padding:0 8px;border:1px solid var(--line);border-radius:4px;background:var(--bg);font-size:16px}#gl em{font-style:normal;font-size:14px;color:var(--acc)}
+</style>
+<section class="gt"><h2>画面外との出入口</h2>
+<p>地図の外にある国との行き来です。荷は出入口から入り、中の街へ運ばれるほか、別の出入口へ通り抜けます。海の端に置けば航路、陸の端に置けば街道になります。変更すると歴史を0年からやり直します。</p>
+<ul id="gl"></ul><div class="row"><button id="g_rn">地図に合わせて置く</button><button id="g_ew">東西に置き直す</button><button id="g_no">すべて消す</button></div></section>
+<style>
+.ev{background:var(--sea);color:#fff;padding:clamp(28px,4vw,48px) max(16px,2.5vw)}.ev h2{font-size:32px;margin-bottom:8px}.ev p{max-width:44em;margin:0 0 20px}
+#bars{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:20px 30px}.er h3{margin:0 0 6px;font-size:18px}
+.b{position:relative;height:30px;background:#ffffff1f;margin-bottom:5px}.b i{position:absolute;inset:0 auto 0 0;background:#e8a33d}.b.g i{background:#8fb3bb}.b span{position:absolute;left:10px;top:3px;font-weight:700;font-size:15px;text-shadow:0 0 3px #10272e,0 0 3px #10272e}
+</style>
+<section class="ev" id="ev"><h2>指定しなくても、本の場所に街はできたか</h2>
+<p>いまの年の大きい街<span id="evn">0</span>か所のうち、それぞれの地形から10km以内にあるものの割合です。下の棒は、人の住める土地全体で同じ条件に当てはまる割合。上の棒がこれより長いほど、その地形が街を引き寄せたことになります。一枚の地図では街の数が少なく、偶然の振れも大きくなります。</p>
+<div id="bars"></div>
+<h2 style="font-size:24px;margin:26px 0 8px">40枚の地図でまとめると</h2>
+<p style="margin:0">大山脈、盆地、内海、島を10枚ずつ(気候は中間、西風、画面外との出入口なし)作り、600年後の大きい街12か所を調べた結果です。船を使うと、河口の近くが20%(土地全体では2%)。積み替えの人手を数えないと1%に下がります。船を使わないと、浅瀬の近くが14%(同6%)。難所の手前で泊まる仕組みを外すと8%に下がります。峠のふもとは多くて2%(同2%)で、宿はできても、大きい街を引き寄せてはいませんでした。</p></section>
+<section class="rules"><h2>八つの法則と、この地図での結果</h2>
+<p>「計算の結果」は、水や空気や人の動きを解いたら出てきたもの。「規則として指定」は、そうなるように書いたもの。後者がそのとおりに見えても、法則の裏づけにはなりません。チェックを外すと、その規則なしの歴史をやり直します。</p>
+<ol id="rules"></ol></section>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i),W=240,H=150,N=W*H,S=6,KM=2.5,MAX=600,DT=5;
+const DX=[1,1,0,-1,-1,-1,0,1],DY=[0,1,1,1,0,-1,-1,-1],LEN=[1,1.4142,1,1.4142,1,1.4142,1,1.4142];
+const cl=(v,a=0,b=1)=>v<a?a:v>b?b:v,ss=(a,b,v)=>{v=cl((v-a)/(b-a));return v*v*(3-2*v)};
+const rng=s=>()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+// 隣のマス。地図の外なら -1
+const nb=(i,d)=>{const x=i%W+DX[d],y=(i/W|0)+DY[d];return x<0||y<0||x>=W||y>=H?-1:y*W+x};
+class Heap{constructor(){this.k=[];this.v=[]}
+ push(k,v){const K=this.k,V=this.v;let i=K.length;K.push(k);V.push(v);while(i){const p=i-1>>1;if(K[p]<=k)break;K[i]=K[p];V[i]=V[p];i=p}K[i]=k;V[i]=v}
+ pop(){const K=this.k,V=this.v,r=V[0];this.top=K[0];const k=K.pop(),v=V.pop(),n=K.length;if(n){let i=0;for(;;){let c=2*i+1;if(c>=n)break;if(c+1<n&&K[c+1]<K[c])c++;if(K[c]>=k)break;K[i]=K[c];V[i]=V[c];i=c}K[i]=k;V[i]=v}return r}
+ get size(){return this.k.length}}
+const noise=seed=>{const r=rng(seed),p=new Uint8Array(512),g=[];for(let i=0;i<256;i++){p[i]=i;const a=r()*6.283;g.push([Math.cos(a),Math.sin(a)])}
+ for(let i=255;i>0;i--){const j=r()*(i+1)|0;[p[i],p[j]]=[p[j],p[i]]}for(let i=0;i<256;i++)p[i+256]=p[i];
+ const n=(x,y)=>{const X=Math.floor(x),Y=Math.floor(y),a=x-X,b=y-Y,f=t=>t*t*t*(t*(t*6-15)+10),d=(i,j)=>{const q=g[p[p[X+i&255]+(Y+j&255)]];return q[0]*(a-i)+q[1]*(b-j)},u=f(a),v=f(b);
+  return 1.5*((d(0,0)*(1-u)+d(1,0)*u)*(1-v)+(d(0,1)*(1-u)+d(1,1)*u)*v)};
+ return(x,y,o=5)=>{let s=0,a=.5;for(let k=0;k<o;k++){s+=a*n(x,y);x*=2.03;y*=2.03;a*=.5}return s}};
+
+/* ---- 1. 地形の素 ---- */
+// 粗い格子(W×H)で大きな形を、細かい格子(2倍)で谷と川を作る
+const grid=(w,h,k)=>{const n=w*h,t=new Int32Array(n*8),z=noise(3),r=rng(4),jit=new Float32Array(n);for(let i=0;i<n;i++){const x=i%w,y=i/w|0;for(let d=0;d<8;d++){const a=x+DX[d],b=y+DY[d];t[i*8+d]=a<0||b<0||a>=w||b>=h?-1:b*w+a}jit[i]=1+9*cl(.5+1.2*z(x/k/5,y/k/5,4)+.35*(r()-.5))}return{w,h,n,t,jit,k}};
+const GC=grid(W,H,1),FW=W*2,FH=H*2,FN=FW*FH,GF=grid(FW,FH,2);
+let rs=1;const fr=()=>{rs^=rs<<13;rs^=rs>>>17;rs^=rs<<5;return(rs>>>0)/4294967296};
+const blurG=(a,w,h,r)=>{let s=a;for(let p=0;p<2;p++){const t=new Float32Array(w*h),u=new Float32Array(w*h),m=2*r+1;for(let y=0;y<h;y++){let q=0;for(let k=-r;k<=r;k++)q+=s[y*w+cl(k,0,w-1)];for(let x=0;x<w;x++){t[y*w+x]=q/m;q+=s[y*w+Math.min(w-1,x+r+1)]-s[y*w+Math.max(0,x-r)]}}
+ for(let x=0;x<w;x++){let q=0;for(let k=-r;k<=r;k++)q+=t[cl(k,0,h-1)*w+x];for(let y=0;y<h;y++){u[y*w+x]=q/m;q+=t[Math.min(h-1,y+r+1)*w+x]-t[Math.max(0,y-r)*w+x]}}s=u}return s};
+const blur=(a,r)=>blurG(a,W,H,r);
+// 3次スプラインで k 倍に拡大(格子の目が出ない)
+function enlarge(a,w,h,k){const wt=[];for(let q=0;q<k;q++){const f=(q+.5)/k-.5,t=f<0?f+1:f;wt.push([f<0?-1:0,(1-t)**3/6,(3*t**3-6*t*t+4)/6,(-3*t**3+3*t*t+3*t+1)/6,t**3/6])}
+ const A=new Float32Array(w*k*h),B=new Float32Array(w*k*h*k),ww=w*k;for(let x=0;x<ww;x++){const[o,p,q,r,s]=wt[x%k],c=(x/k|0)+o,a0=cl(c-1,0,w-1),a1=cl(c,0,w-1),a2=cl(c+1,0,w-1),a3=cl(c+2,0,w-1);for(let y=0;y<h;y++){const l=y*w;A[y*ww+x]=a[l+a0]*p+a[l+a1]*q+a[l+a2]*r+a[l+a3]*s}}
+ for(let y=0;y<h*k;y++){const[o,p,q,r,s]=wt[y%k],c=(y/k|0)+o,a0=cl(c-1,0,h-1)*ww,a1=cl(c,0,h-1)*ww,a2=cl(c+1,0,h-1)*ww,a3=cl(c+2,0,h-1)*ww,l=y*ww;for(let x=0;x<ww;x++)B[l+x]=A[a0+x]*p+A[a1+x]*q+A[a2+x]*r+A[a3+x]*s}return B}
+// ランダム:陸の割合、山脈の数と向き、海の方角を番号から決める
+function rawFree(seed){const n=noise(seed),r=rng(seed+7),h=new Float32Array(N),c=new Float32Array(N),ph=r()*50,f0=.7+.9*r(),ga=r()*6.283,gs=.7*r(),land=.42+.55*Math.sqrt(r()),R=[];
+ for(let k=1+(r()*3|0);k>0;k--){let x=-.1+1.8*r(),y=-.1+1.2*r(),a=r()*6.283,L=[[x,y]];const m=3+(r()*4|0),b=(r()-.5)*.5;for(let q=0;q<m;q++){a+=b+(r()-.5)*.7;x+=.3*Math.cos(a);y+=.3*Math.sin(a);L.push([x,y])}R.push({L,w:.07+.06*r(),p:.55+.5*r()})}
+ const seg=(px,py,L)=>{let m=9;for(let i=1;i<L.length;i++){const[a,b]=L[i-1],[c,d]=L[i],t=cl(((px-a)*(c-a)+(py-b)*(d-b))/((c-a)**2+(d-b)**2));m=Math.min(m,Math.hypot(px-a-t*(c-a),py-b-t*(d-b)))}return m};
+ for(let i=0;i<N;i++){const u=i%W/H,v=(i/W|0)/H;c[i]=.8*n(u*f0+ph,v*f0+7,2)+gs*((u-.8)*Math.cos(ga)+(v-.5)*Math.sin(ga))+.42*n(u*2.4+ph,v*2.4,7)}const o=c.slice().sort()[Math.floor(N*(1-land))];
+ for(let i=0;i<N;i++){const u=i%W/H,v=(i/W|0)/H,wx=u+.22*n(u*2.1+9,v*2.1,4),wy=v+.22*n(u*2.1,v*2.1+30,4),l=cl((c[i]-o)*.5,-.3,.16);let m=0;for(const{L,w,p}of R){const q=seg(wx,wy,L)/w;m=Math.max(m,p*Math.exp(-q*q)*cl(.78+.9*n(u*3.1+50,v*3.1,3),.12,1.4))}
+  const rid=1-Math.abs(n(u*5+80,v*5,5))*1.9,hill=ss(.05,.45,n(u*2.6+120,v*2.6,3)+.12);h[i]=l+(l>-.02?m*(.5+.35*rid)*ss(-.02,.07,l):0)+(l>0?(.05+.13*hill)*(.35+rid*.6)*ss(0,.12,l):0)}return h}
+const source=(k,seed)=>k=='free'?{c:rawFree(seed),s:seed,open:1,rel:.42+.36*rng(seed+99)()}:{c:raw(k,seed),s:seed};let OPEN=0;
+function raw(kind,seed){const n=noise(seed),r=rng(seed+7),h=new Float32Array(N),A=W/H,ph=r()*50;
+ const seg=(px,py,L)=>{let m=9;for(let i=1;i<L.length;i++){const[a,b]=L[i-1],[c,d]=L[i],t=cl(((px-a)*(c-a)+(py-b)*(d-b))/((c-a)**2+(d-b)**2));m=Math.min(m,Math.hypot(px-a-t*(c-a),py-b-t*(d-b)))}return m};
+ const j=(v,s=.2)=>v+(r()-.5)*s,R=[],a0=r()*6.28,tilt=j(0,.7);
+ if(kind=='range'){R.push([[j(.72),0],[j(.78),.3],[j(.86),.58],[j(.8),1]]);R.push([[j(.86),.5],[j(1.08),j(.66)]])}
+ if(kind=='wall')R.push([[j(.8,.3),-.2],[j(.76),.3],[j(.84),.65],[j(.8,.3),1.2]]);
+ if(kind=='isle'){R.push([[j(.4),j(.3)],[j(.75),j(.45)],[j(1.15),j(.64)]]);if(r()<.6)R.push([[j(.8),.45],[j(.72),j(.72,.1)]])}
+ if(kind=='inner'){R.push([[-.1,j(.36)],[j(.35),.13],[j(.85),.07],[j(1.3),.13],[1.7,j(.4)]],[[j(.15),1.04],[j(.6),.95]])}
+ if(kind=='basin'){const L=[];for(let k=0;k<=9;k++){const a=k/9*6.283+a0;L.push([.8+.42*Math.cos(a)+(r()-.5)*.1,.46+.27*Math.sin(a)+(r()-.5)*.08])}L[9]=L[0];R.push(L)}
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){const u=x/H,v=y/H,wx=u+.22*n(u*2.1+9,v*2.1,4),wy=v+.22*n(u*2.1,v*2.1+30,4);let c;const X=(wx-A/2)/(A/2-.1),Y=(wy-.5)/.42,ang=Math.atan2(Y,X);
+  if(kind=='inner')c=Math.min((Math.hypot((wx-.85)/.44,(wy-.6-tilt*.1*(wx-.8))/.2)-1)*.55,(Math.hypot((wx-1.62)/.62,(wy-.66)/.12)-1)*.45)+.25*n(u*2.4+ph,v*2.4,5);
+  else if(kind=='wall')c=(1-Math.abs(X))*1.1+.45*n(u*2.5+ph,v*2.5,7);
+  else c=(1-(Math.abs(X)**2.2+Math.abs(Y)**2.2)**(1/2.2))*(kind=='isle'?.72:.95)-(kind=='isle'?.1:-.02)+.34*n(Math.cos(ang)*1.3+ph,Math.sin(ang)*1.3,3)+.62*n(u*2.5+ph,v*2.5,7);
+  const edge=Math.min(x,W-1-x,y,H-1-y);if(kind!='inner')c-=.7*Math.exp(-(((kind=='wall'?Math.min(x,W-1-x):edge)/7)**2));
+  const land=cl(c*.5,-.3,.16);let m=0;for(const L of R){const q=seg(wx,wy,L)/(kind=='basin'?.08:.1),along=.78+.9*n(u*3.1+50,v*3.1,3);m=Math.max(m,Math.exp(-q*q)*cl(along,kind=='wall'?.45:.12,1.4))}
+  const rid=1-Math.abs(n(u*5+80,v*5,5))*1.9,hill=ss(.05,.45,n(u*2.6+120,v*2.6,3)+.12);
+  let z=land+(land>-.02?m*(.5+.35*rid)*ss(-.02,kind=='wall'?-.005:.09,land):0)+(land>0?(.05+.13*hill)*(.35+rid*.6)*ss(0,.12,land):0);
+  if((kind=='inner'||kind=='wall')&&land>0)z+=(kind=='wall'?.16:.36)*Math.exp(-((Math.min(edge,kind=='wall'?Math.min(y,H-1-y):99)/15)**2))*(.7+1.2*n(u*4,v*4+70,3));h[y*W+x]=z}
+ return h}
+
+/* ---- 2. 水・侵食・気候 ---- */
+function flow(g,h,sea,rain,rho){// 海から高さ順にたどるので、窪地は埋まり、必ず海へ出る
+ const{n,t,jit,k}=g,f=h.slice(),done=new Uint8Array(n),ord=new Int32Array(n),q=new Heap,rc=new Int32Array(n).fill(-1),Q=new Float32Array(n);let c=0;const e0=2e-5/k;
+ for(let i=0;i<n;i++)if(sea[i]){done[i]=1;for(let d=0;d<8;d++){const j=t[i*8+d];if(j>=0&&!sea[j]){q.push(0,i);break}}}
+ const out=new Uint8Array(n);if(OPEN)for(let i=0;i<n;i++){const X=i%g.w,Y=i/g.w|0;if((X==0||Y==0||X==g.w-1||Y==g.h-1)&&!sea[i]&&!done[i]){out[i]=done[i]=1;q.push(h[i],i)}}
+ while(q.size){const i=q.pop();if(!sea[i])ord[c++]=i;for(let d=0;d<8;d++){const j=t[i*8+d];if(j<0||done[j])continue;done[j]=1;const z=(sea[i]?0:f[i])+jit[j]*e0*LEN[d];if(f[j]<z)f[j]=z;rc[j]=i;q.push(f[j],j)}}
+ const o=ord.subarray(0,c);// 斜めと縦横の差を乱数でならし、8方向の癖を消す
+ for(const i of o){let b=0;if(!out[i])for(let d=0;d<8;d++){const j=t[i*8+d];if(j<0)continue;let s=f[i]-(sea[j]?0:f[j]);if(s<=0)continue;s*=d&1?1/(2-fr()):1;if(rho)s*=1-rho*fr();if(s>b){b=s;rc[i]=j}}Q[i]=rain[i]}
+ for(let m=c-1;m>=0;m--)if(rc[o[m]]>=0)Q[rc[o[m]]]+=Q[o[m]];return{f,ord:o,rc,Q}}
+function seaMask(g,h){const{n,t}=g,sea=new Uint8Array(n),seen=new Uint8Array(n);for(let i=0;i<n;i++)if(h[i]<0&&!seen[i]){const c=[i];seen[i]=1;for(let k=0;k<c.length;k++)for(let d=0;d<8;d+=2){const j=t[c[k]*8+d];if(j>=0&&!seen[j]&&h[j]<0){seen[j]=1;c.push(j)}}
+  if(c.length>200*g.k*g.k)for(const k of c)sea[k]=1;else for(const k of c)h[k]=.003}
+ if(!OPEN&&!sea.includes(1))for(let x=0;x<g.w*3;x++){sea[n-1-x]=1;h[n-1-x]=-.05}return sea}
+// 気候帯:lo=山の陰でも残る湿り気、sea=海から湿り気が届く距離(マス)、back=反対の季節風などの割合
+const ZONE={wet:{lo:.36,k:.62,sea:60,back:.5},mid:{lo:.17,k:.8,sea:42,back:.42},dry:{lo:.0,k:.98,sea:13,back:.12}};let zone='mid';
+function sweep(h,hs,sea,dx,dy){// 風上から風下へ湿り気を運び、斜面で雨を落とす
+ const L=dx?W:H,B=dx?H:W,M=new Float32Array(N),m=new Float32Array(B).fill(.8),at=(k,b)=>dx?b*W+(dx>0?k:W-1-k):(dy>0?k:H-1-k)*W+b;
+ for(let k=0;k<L;k++){const p=m.slice();for(let b=0;b<B;b++){const i=at(k,b);let v=.5*p[b]+.25*(p[Math.max(0,b-1)]+p[Math.min(B-1,b+1)]);if(sea[i]){v+=(1-v)*.06;M[i]=v}else{const q=v*Math.min(.5,.004+3.4*Math.max(0,hs[i]-hs[at(Math.max(0,k-1),b)])+.02*hs[i]);v-=q*.85;M[i]=v*.75+q*5}m[b]=v}}return M}
+function climate(h,sea,wind){const z=ZONE[zone],hs=blur(h.map(v=>Math.max(0,v)),2),A=sweep(h,hs,sea,wind,0),B=sweep(h,hs,sea,-wind,0),C=sweep(h,hs,sea,0,1),D=sweep(h,hs,sea,0,-1),M=new Float32Array(N),T=new Float32Array(N);
+ // 海からの距離。海が近いほど、海風と夕立で湿り気が戻る
+ const d=new Float32Array(N).fill(999);for(let i=0;i<N;i++){if(sea[i]){d[i]=0;continue}for(const q of[4,5,6,7]){const j=nb(i,q);if(j>=0)d[i]=Math.min(d[i],d[j]+LEN[q])}}for(let i=N-1;i>=0;i--)for(const q of[0,1,2,3]){const j=nb(i,q);if(j>=0)d[i]=Math.min(d[i],d[j]+LEN[q])}
+ for(let i=0;i<N;i++){const w=A[i]*(1-z.back)+z.back*(.4*B[i]+.3*C[i]+.3*D[i]);M[i]=z.lo+z.k*w+(sea[i]?0:.1*Math.exp(-d[i]/z.sea)*(zone=='dry'?.3:1))}
+ const F=blur(M,4);for(let i=0;i<N;i++)T[i]=5+20*((i/W|0)/H)-24*Math.max(0,h[i]);return{M:F,T}}
+const down=(a,f)=>{const o=new Float32Array(N);for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=(y*2*FW)+x*2;o[y*W+x]=(a[i]+a[i+1]+a[i+FW]+a[i+FW+1])/4}return o};
+const up2=a=>enlarge(a,W,H,2);
+function erode(g,h,sea,rain,U,K,iters,dif,hard){let F;for(let t=0;t<iters;t++){F=flow(g,h,sea,rain,.25);h=F.f;for(const i of F.ord){const r=F.rc[i];if(r<0){const k=K*hard[i]*Math.sqrt(F.Q[i]);h[i]=(h[i]+U[i]+k*.72*h[i])/(1+k);continue}const k=K*hard[i]*Math.sqrt(F.Q[i]);h[i]=(h[i]+U[i]+k*(sea[r]?0:h[r]))/(1+k)}
+  if(t<iters-1){const b=h.slice(),T=g.t;for(const i of F.ord){let s=0,c=0;for(let d=0;d<8;d++){const j=T[i*8+d];if(j>=0){const w=d&1?.7:1;s+=w*Math.max(0,b[j]);c+=w}}h[i]=b[i]*(1-dif)+dif*s/c}}}return h}
+function world(src,wind){const g={wind};OPEN=src.open?1:0;rs=src.s|1;const n=noise(src.s+17),hard=(w,h,k)=>{const a=new Float32Array(w*h);for(let i=0;i<w*h;i++)a[i]=Math.exp(1.5*n(i%w/k/11,(i/w|0)/k/11,4));return a};let h,sea;
+ if(src.c){let c=src.c.slice(),s=seaMask(GC,c);const U=c.map(v=>Math.max(0,v)*.05);let C=climate(c,s,wind);c=erode(GC,c,s,C.M.map(v=>.25+1.2*v),U,.022,20,.1,hard(W,H,1));for(let i=0;i<N;i++)if(s[i])c[i]=Math.min(-.03,src.c[i]);
+  h=up2(c);for(let i=0;i<FN;i++){const x=i%FW/2,y=(i/FW|0)/2;h[i]+=(h[i]>0?.012+.09*h[i]:.05)*n(x/4.5,y/4.5,5)}sea=seaMask(GF,h);C=climate(down(h),s,wind);const Uf=h.map(v=>Math.max(0,v)*.035),r=up2(C.M).map(v=>(.25+1.2*v)/4);h=erode(GF,h,sea,r,Uf,.045,9,.13,hard(FW,FH,2));
+  const a=[];for(let i=0;i<FN;i++)if(!sea[i])a.push(h[i]);a.sort((p,q)=>p-q);const z=a[a.length*.985|0];for(let i=0;i<FN;i++)if(!sea[i])h[i]=.004+(src.rel||.74)*Math.min(1.3,h[i]/z)**1.65}
+ else{h=src.f.slice();sea=seaMask(GF,h);const s=seaMask(GC,down(h)),C=climate(down(h),s,wind);h=erode(GF,h,sea,up2(C.M).map(v=>(.25+1.2*v)/4),new Float32Array(FN),.03,4,.05,hard(FW,FH,2))}
+ const cs=()=>{const s=new Uint8Array(N);for(let i=0;i<N;i++){const p=(i/W|0)*2*FW+i%W*2;s[i]=sea[p]+sea[p+1]+sea[p+FW]+sea[p+FW+1]>2?1:0}return s};
+ let sc=cs(),C=climate(down(h),sc,wind),R=up2(C.M).map(v=>(.2+1.3*v)/4),F=flow(GF,h,sea,R,0);h=F.f;
+ // 三角州:大きな川の河口の先に土砂を置く
+ g.delta=[];if(src.c){const m=F.ord.filter(i=>sea[F.rc[i]]&&F.Q[i]>280).sort((a,b)=>F.Q[b]-F.Q[a]).slice(0,5);for(const i of m){const x=i%FW,y=i/FW|0,r=5+7*Math.min(1,Math.sqrt(F.Q[i]/2600));let mx=0,my=0;const add=[];for(let a=-14;a<=14;a++)for(let b=-14;b<=14;b++){const X=x+a,Y=y+b,q=Math.hypot(a,b);if(X<2||Y<2||X>=FW-2||Y>=FH-2||q>r*(.85+.6*n(X/7,Y/7,2)))continue;const j=Y*FW+X;if(sea[j]){add.push(j);mx+=a;my+=b}}
+   if(add.length<25)continue;for(const j of add){sea[j]=0;h[j]=.0015}g.delta.push({i,r,a:Math.atan2(my,mx),Q:F.Q[i]})}}
+ // 低い川沿いに土砂がたまる(沖積平野):川面からの比高を縮める
+ F=flow(GF,h,sea,R,0);h=F.f;const base=new Float32Array(FN),wt=new Float32Array(FN);for(const i of F.ord){const r=F.rc[i];if(r<0||F.Q[i]>45||sea[r]){base[i]=h[i];wt[i]=(1-ss(.05,.22,h[i]))*ss(15,220,F.Q[i])}else{base[i]=base[r];wt[i]=wt[r]}}
+ const sw=blurG(wt,FW,FH,3);for(const i of F.ord){const a=h[i]-base[i],z=.07*sw[i];h[i]=base[i]+(a<z?a*.14:a-.86*z)}
+ {const b=h.slice();for(const i of F.ord)if(F.Q[i]<45){let s=0;for(let d=0;d<8;d++){const j=GF.t[i*8+d];s+=j<0?b[i]:Math.max(0,b[j])}h[i]=.6*b[i]+.4*s/8}}
+ F=flow(GF,h,sea,R,0);h=F.f;g.fh=h;g.fsea=sea;g.frc=F.rc;g.fQ=F.Q;g.ford=F.ord;
+ g.up=g.seg=g.sink=0;for(const i of F.ord){const r=F.rc[i];if(F.Q[i]>70){g.seg++;if(!sea[r]&&h[r]>=h[i])g.up++}let l=r<0?1:0;for(let d=0;d<8;d++){const j=GF.t[i*8+d];if(j>=0&&(sea[j]||h[j]<h[i]))l=1}if(!l)g.sink++}
+ // 人の歩く粗い格子へ写す
+ sc=g.sea=cs();const hc=g.h=down(h),Q=g.Q=new Float32Array(N),rc=g.rc=new Int32Array(N).fill(-1),ord=[],blk=i=>((i/FW|0)>>1)*W+(i%FW>>1);
+ for(let i=0;i<N;i++){if(sc[i]){hc[i]=Math.min(hc[i],-.01);continue}const p=(i/W|0)*2*FW+i%W*2;let b=-1;for(const j of[p,p+1,p+FW,p+FW+1])if(!sea[j]&&(b<0||F.Q[j]>F.Q[b]))b=j;Q[i]=F.Q[b];if(Q[i]>70)hc[i]=h[b];hc[i]=Math.max(.002,hc[i]);let j=b;while(j>=0&&!sea[j]&&blk(j)==i)j=F.rc[j];if(j<0){ord.push(i);continue}let t=blk(j);if(sea[j]&&!sc[t]){let bd=99;for(let a=-4;a<=4;a++)for(let c=-4;c<=4;c++){const X=t%W+a,Y=(t/W|0)+c,m=Y*W+X;if(X>=0&&Y>=0&&X<W&&Y<H&&sc[m]&&Math.hypot(a,c)<bd){bd=Math.hypot(a,c);t=m}}}rc[i]=t;ord.push(i)}
+ ord.sort((a,b)=>Q[b]-Q[a]);g.ord=ord;C=climate(hc,sc,wind);g.M=C.M;g.T=C.T;
+ g.qm=Q[ord[0]];g.big=Math.max(160,g.qm*.13);h=hc;sea=sc;
+ const sl=g.sl=new Float32Array(N),riv=g.riv=new Uint8Array(N),near=g.near=new Uint8Array(N),bio=g.bio=new Uint8Array(N);
+ for(const i of ord){riv[i]=Q[i]>70?1:0;const x=i%W,y=i/W|0,q=(a,b)=>Math.max(0,h[cl(b,0,H-1)*W+cl(a,0,W-1)]);sl[i]=Math.hypot(q(x+1,y)-q(x-1,y),q(x,y+1)-q(x,y-1))/2}
+ for(const i of ord)if(riv[i])for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){const x=i%W+a,y=(i/W|0)+b;if(x>=0&&y>=0&&x<W&&y<H)near[y*W+x]=1}
+ // 0海 1湿地 2草原 3森 4砂漠 5寒地 6岩山
+ for(const i of ord){const m=g.M[i],t=g.T[i];bio[i]=h[i]>.52||sl[i]>.075?6:t<4?5:m<.24&&t>8?4:m>.47&&sl[i]<.006&&h[i]<.1&&near[i]?1:m>.42?3:2}
+ const Y=g.Y=new Float32Array(N);for(const i of ord){const w=Math.max(cl(g.M[i]*2-.25),near[i]?.75:0);Y[i]=ss(1,11,g.T[i])*w*Math.exp(-sl[i]/.014)*(bio[i]==1?.45:1)}g.Yb=blur(Y,3);
+ // 歩く手間
+ const ter=g.ter=new Float32Array(N),cr=g.cr=new Float32Array(N);
+ for(const i of ord){ter[i]=[1,2.2,1,1.25,1.5,1.4,1.7][bio[i]]*(1+.8*Math.abs(n(i%W/6+40,(i/W|0)/6,3)))*(OPEN&&Math.min(i%W,W-1-i%W,i/W|0,H-1-(i/W|0))<4?1.8:1);if(riv[i]){const r=rc[i],s=r<0?0:h[i]-(sea[r]?0:h[r]),gor=ss(.004,.03,s)+ss(.02,.06,sl[i]);let tide=0;for(let k=0,j=i;k<8&&!tide;k++){j=rc[j];if(j<0)break;if(sea[j])tide=1}
+  cr[i]=1+16*Math.sqrt(Q[i]/g.qm)*Math.max(.15,.55+gor+.6*tide+.8*n(i%W/6,(i/W|0)/6,2))}}
+ const st=blur(sl,1);g.st=st.map(v=>v>.02?1:0);
+ // 住める陸地(いちばん大きい陸)
+ const comp=new Int32Array(N);let id=0,best=0,bn=0;for(const s of ord)if(!comp[s]){comp[s]=++id;const c=[s];for(let k=0;k<c.length;k++)for(let d=0;d<8;d++){const j=nb(c[k],d);if(j>=0&&!sea[j]&&!comp[j]){comp[j]=id;c.push(j)}}if(c.length>bn){bn=c.length;best=id}}
+ const cs2=new Int32Array(id+1);for(const i of ord)cs2[comp[i]]++;g.main=OPEN?i=>comp[i]>0&&(comp[i]==best||cs2[comp[i]]>500):i=>comp[i]==best;sites(g);return g}
+function cost(g,a,b,d,rd){const s=Math.abs(g.h[a]-g.h[b])/LEN[d],L=LEN[d],ra=g.riv[a],rb=g.riv[b];
+ if(rd&&rd[a]>>d&1)return L*.45*(1+20*s)+(rb&&!ra?.6:0);
+ let c=L*(1+45*s+800*s*s)*g.ter[b];if(rb)c+=ra?L*2.5:g.cr[b];
+ else if(d&1&&!ra){const p=nb(a,(d+7)%8),q=nb(a,(d+1)%8);if(g.riv[p]&&g.riv[q])c+=Math.max(g.cr[p],g.cr[q])}
+ return c}
+function dijk(g,src,rd,goal=-1){const D=new Float32Array(N).fill(1e9),P=new Int32Array(N).fill(-1),q=new Heap;D[src]=0;q.push(0,src);while(q.size){const i=q.pop();if(q.top>D[i]+1e-3)continue;if(i==goal)break;for(let d=0;d<8;d++){const j=nb(i,d);if(j<0||g.sea[j])continue;const c=D[i]+cost(g,i,j,d,rd);if(c<D[j]-1e-4){D[j]=c;P[j]=i;q.push(c,j)}}}return{D,P}}
+const walk=(P,i)=>{const r=[];while(i>=0){r.push(i);i=P[i]}return r};
+const dist=(a,b)=>Math.hypot(a%W-b%W,(a/W|0)-(b/W|0));
+
+/* ---- 3. 本の三つの立地:河口・峠のふもと・浅瀬(地形だけから決める) ---- */
+function sites(g){const out=g.sites=[];g.passes=[];const geo=g.geo={mouth:[],pass:[],ford:[],conf:[],coast:[]};
+ const dry=i=>{let b=-1,bs=-9;for(let d=0;d<8;d++){const j=nb(i,d);if(j<0||g.sea[j]||g.riv[j])continue;const s=g.Y[j]-40*g.sl[j];if(s>bs){bs=s;b=j}}return b<0?i:b};
+ const add=(type,at,score,gap)=>{if(at>=0&&!out.some(o=>dist(o.i,at)<gap)){out.push({type,i:at,score});return 1}};
+ const R=g.ord.filter(i=>g.main(i)&&g.Q[i]>g.big);
+ geo.mouth=g.ord.filter(i=>g.sea[g.rc[i]]&&g.Q[i]>g.big*.7&&g.main(i));for(const i of geo.mouth.slice(0,9))add('mouth',dry(i),.6+.6*Math.sqrt(g.Q[i]/g.qm),11);
+ // 鞍部:一方の向きでは両側より低く、直角の向きでは両側より高い所
+ const hs=blur(g.h.map(v=>Math.max(0,v)),1),hv=(x,y)=>hs[cl(Math.round(y),0,H-1)*W+cl(Math.round(x),0,W-1)],C=[];
+ for(const i of g.ord){const z=hs[i];if(z<.12||!g.main(i))continue;const x=i%W,y=i/W|0;let b=0;for(let a=0;a<8;a++){const c=Math.cos(a*Math.PI/8),s=Math.sin(a*Math.PI/8),m=(r,p,q)=>hv(x+r*p,y+r*q);const hi=Math.min(Math.max(m(4,c,s),m(8,c,s)),Math.max(m(-4,c,s),m(-8,c,s)))-z,lo=z-Math.max(Math.min(m(4,-s,c),m(9,-s,c)),Math.min(m(-4,-s,c),m(-9,-s,c)));b=Math.max(b,Math.min(hi,lo))}if(b>.025)C.push([b/(z+.1),i])}
+ C.sort((a,b)=>b[0]-a[0]);for(const[v,i]of C){if(g.passes.length>9)break;if(g.passes.some(p=>dist(p,i)<13))continue;const f=[];// 両側の谷を水の流れに沿って下り、傾きがゆるむ所まで
+  for(let a=0;a<16&&f.length<2;a++){let j=cl(Math.round((i/W|0)+6*Math.sin(a*.3927)),0,H-1)*W+cl(Math.round(i%W+6*Math.cos(a*.3927)),0,W-1);if(g.sea[j]||hs[j]>hs[i]-.02)continue;for(let k=0;k<45&&!g.sea[j];k++){if(hs[j]<hs[i]*.55&&!g.st[j]&&g.Y[j]>.15)break;if(g.rc[j]<0)break;j=g.rc[j]}if(!g.sea[j]&&g.Y[j]>.15&&!g.st[j]&&dist(j,i)<40&&f.every(q=>dist(q,j)>14))f.push(j)}
+  if(!f.length)continue;g.passes.push(i);geo.pass.push(...f);for(const j of f)add('pass',g.riv[j]?dry(j):j,.45+.4*Math.min(1,v),10)}
+ const cs=R.map(i=>g.cr[i]/Math.sqrt(g.Q[i])).sort((a,b)=>a-b),q=cs[cs.length*.2|0]||0;geo.ford=R.filter(i=>g.cr[i]/Math.sqrt(g.Q[i])<=q&&g.Y[i]>.1);
+ let c=0;for(const i of[...geo.ford].sort((a,b)=>g.cr[a]-g.cr[b]))if(c<8&&add('ford',dry(i),.55,11))c++;
+ const inn=new Map;for(const i of R)inn.set(g.rc[i],[...(inn.get(g.rc[i])||[]),i]);for(const[i,l]of inn)if(i>=0&&l.length>1&&!g.sea[i]&&l.map(k=>g.Q[k]).sort((a,b)=>b-a)[1]>g.big)geo.conf.push(i);
+ geo.coast=g.ord.filter(i=>{if(!g.main(i))return 0;for(let d=0;d<8;d++){const j=nb(i,d);if(j>=0&&g.sea[j])return 1}return 0});
+ // 比較の基準:住める土地のうち、それぞれの近くにある割合
+ const nm={};for(const k in geo){const a=nm[k]=new Uint8Array(N);for(const j of geo[k])for(let y=-4;y<=4;y++)for(let x=-4;x<=4;x++){const X=j%W+x,Y=(j/W|0)+y;if(x*x+y*y<=16&&X>=0&&Y>=0&&X<W&&Y<H)a[Y*W+X]=1}}g.nearTo=(k,i)=>nm[k][i];const L=g.ord.filter(i=>g.main(i)&&g.Yb[i]>.2&&!g.riv[i]);g.baseRate={};for(const k in geo)g.baseRate[k]=L.length?L.filter(i=>g.nearTo(k,i)).length/L.length:0;
+ g.farmTot=0;for(const i of g.ord)if(g.main(i))g.farmTot+=g.Y[i];
+ // 村:畑の実りだけで決める。交易の出発点になる
+ const r=rng(77),V=g.vil=[],P=L.filter(i=>g.Y[i]>.3&&!g.riv[i]);for(let d=17;d>7&&V.length<38;d-=1.5)for(let k=0;k<500&&V.length<38&&P.length;k++){const i=P[r()*P.length|0];if(V.every(v=>dist(v.i,i)>d))V.push({i,m:0})}
+ for(const i of L){let b=null,bd=15;for(const v of V){const d=dist(v.i,i);if(d<bd){bd=d;b=v}}if(b)b.m+=g.Y[i]}
+ g.ups=new Map;g.nav=new Uint8Array(N);for(const i of R){g.nav[i]=1;const j=g.rc[i];g.ups.set(j,[...(g.ups.get(j)||[]),i])}for(let i=0;i<N;i++)if(g.sea[i])g.nav[i]=1}
+/* 荷の道:陸の層(0〜N)と水の層(N〜2N)。積み替えには手間がかかる */
+function routes(g,src,boat=1){const D=new Float32Array(2*N).fill(1e9),P=new Int32Array(2*N).fill(-1),q=new Heap;D[src]=0;q.push(0,src);const go=(i,j,c)=>{c+=D[i];if(c<D[j]-1e-3){D[j]=c;P[j]=i;q.push(c,j)}};
+ while(q.size){const a=q.pop();if(q.top>D[a]+1e-2)continue;if(a<N){for(let d=0;d<8;d++){const j=nb(a,d);if(j<0)continue;if(!g.sea[j])go(a,j,cost(g,a,j,d)+(g.st[a]!=g.st[j]?2:0));if(boat&&g.nav[j]&&!g.st[a])go(a,j+N,7)}if(boat&&g.nav[a])go(a,a+N,7)}
+  else{const i=a-N;if(g.sea[i]){for(let d=0;d<8;d++){const j=nb(i,d);if(j<0)continue;if(g.sea[j])go(a,j+N,LEN[d]*.17);else if(!g.st[j])go(a,j,7)}}else{go(a,i,7);for(let d=0;d<8;d++){const j=nb(i,d);if(j>=0&&!g.sea[j]&&!g.st[j])go(a,j,7)}const r=g.rc[i];if(r>=0&&g.nav[r])go(a,r+N,.22*dist(i,r)+(g.sea[r]?4:0))}
+   for(const u of g.ups.get(i)||[])go(a,u+N,.4*dist(i,u)+(g.sea[i]?4:0))}}return{D,P}}
+
+/* ---- 4. 街と道の歴史(5年刻み) ---- */
+let OWN=0;const TYPE={mouth:['河口','オスティア','河口に港町'],pass:['峠のふもと','モンテ','峠のふもとに街'],ford:['浅瀬','ヴァド','川の浅瀬に街'],bridge:['道の渡河点','ポンテ','道が川を渡る所に街'],foot:['山越えの手前','モンテ','山越えの手前に宿'],ferry:['川を渡る手前','ポンテ','川を渡る手前に宿'],inn:['宿場','マンシオ','街道に宿'],conf:['川の合流点','コンフル','川の合流点に街'],coast:['海辺','ポルト','海辺の荷揚げ場に街'],plain:['交通の要所','ヴィラ','行き交う人が集まる所に街'],rand:['無作為','ヴィラ','平地に村']};
+const PRE='ヴェル,アル,カル,ノヴァ,ロス,ティル,セル,マル,グラ,フィオ,エル,ブリ,トル,ルカ,オル,ネモ,サル,ヴィン,クラ,デル,ファル,ゲル,イス,ラウ,メル,ポル,リム,ソル,ウル,ザン,ベル,コル,ドゥル,ガル,ヒス,レグ,シル,タル,アウ,パド'.split(',');
+/* 1日に歩ける手間は DAY。山地と大きな川は途中で泊まれないので、残りで越えられなければ手前で泊まる */
+const DAY=15,hard=(g,i)=>g.st[i]||(g.riv[i]&&g.Q[i]>g.big);
+function nights(g,p,c,ok,put){const n=p.length,run=new Float32Array(n+1);// run[k]:k から始まる難所を抜けるまでの手間
+ for(let k=n-1;k>0;k--)run[k]=p[k]<N&&hard(g,p[k])?c[k]+(k+1<n?(run[k+1]||c[k+1]):0):0;
+ let rem=DAY;for(let k=0;k<n-1;k++){const a=p[k],b=p[k+1];if(a>=N||b>=N){rem=DAY;continue}if(k&&ok(a))rem=DAY;const h=hard(g,a),need=!h&&run[k+1]?run[k+1]:c[k+1];if(need>rem&&rem<DAY){if(!h)put(a,run[k+1]?(g.st[b]?'foot':'ferry'):'inn');rem=DAY}rem-=c[k+1];if(rem<0)rem=h?DAY:0}}
+class Sim{constructor(g,seed,opt){Object.assign(this,{g,opt,r:rng(seed+31),t:0,towns:[],chunks:[],roads:[],log:[],rd:new Uint8Array(N),pos:new Map,plan:[],flow:new Float32Array(N),used:new Set});
+  this.fl=new Float32Array(2*N);this.ng=new Float32Array(N);this.tried=new Set;this.tr=new Float32Array(N);this.gates=opt.nat?gates.map((q,k)=>({...q,k,id:'g'+k,name:gname(q,k),n:g.sea[q.i]?q.i+N:q.i,born:q.a,m0:SIZE[q.z]*g.farmTot,ok:!reach(g,q)&&q.b>q.a})).filter(q=>q.ok):[];for(const q of this.gates){if(!g.sea[q.i])q.D=dijk(g,q.i).D;this.log.push({y:q.a,s:`「${q.name}」との行き来が始まる`});if(q.b<MAX)this.log.push({y:q.b,s:`「${q.name}」との行き来が途絶える`})}
+  this.pool=(opt.nat?[]:g.sites).filter(s=>opt[s.type]).map(s=>({...s}));
+  if(!opt.nat&&!opt.mouth&&!opt.pass&&!opt.ford){const L=g.ord.filter(i=>g.main(i)&&g.Y[i]>.25&&!g.riv[i]);for(let k=0;k<300&&this.pool.length<16&&L.length;k++){const i=L[this.r()*L.length|0];if(!this.pool.some(o=>dist(o.i,i)<12))this.pool.push({type:'rand',i,score:.5+.3*this.r()})}}
+  for(let k=0;k<2;k++){if(opt.nat)this.flows();this.found()}}
+ name(ty){for(let k=0;;k++){const n=PRE[this.r()*PRE.length|0]+(k>60?PRE[this.r()*PRE.length|0]:'')+TYPE[ty][1];if(!this.used.has(n)){this.used.add(n);return n}}}
+ add(type,i,born,road){const t={id:this.towns.length,type,i,x:i%W+.5,y:(i/W|0)+.5,born,s0:this.t/DT,P:[road?30:120],name:this.name(type),trade:0,farm:0};
+  if(!road)t.D=dijk(this.g,i).D;this.towns.push(t);this.log.push({y:born,s:`${TYPE[type][2]}「${t.name}」ができる`});this.own();return t}
+ own(){const o=new Int16Array(N).fill(-1),b=new Float32Array(N).fill(99);for(const t of this.towns){t.cells=[];for(let y=-9;y<=9;y++)for(let x=-9;x<=9;x++){const X=t.i%W+x,Y=(t.i/W|0)+y,q=Math.hypot(x,y);if(X<0||Y<0||X>=W||Y>=H||q>9)continue;const i=Y*W+X;if(q<b[i]){b[i]=q;o[i]=t.id}}}
+  for(let i=0;i<N;i++)if(o[i]>=0&&this.g.Y[i]>.12){const t=this.towns[o[i]];t.cells.push(i)}for(const t of this.towns){t.cells.sort((a,c)=>dist(a,t.i)-3*this.g.Y[a]-dist(c,t.i)+3*this.g.Y[c]);t.farm=t.cells.reduce((s,i)=>s+this.g.Y[i],0)}}
+ // 画面外の国の取引量。始まりと終わりは15年かけて変わる
+ out(){const L=[];for(const q of this.gates){const m=q.m0*ss(q.a-1,q.a+15,this.t)*(q.b>=MAX?1:1-ss(q.b,q.b+15,this.t));if(m>q.m0*.02){q.P=[m*22];q.m=m;L.push(q)}}return L}
+ tree(i){const T=this.g.tree;if(!T.has(i))T.set(i,routes(this.g,i,this.opt.boat));return T.get(i)}
+ // 村と街のあいだの人と荷を、手間の少ない道筋に流す。積み替えの量も数える
+ flowAt(y){const k=Math.floor(y/20);if(this.fk!=k||!this.fc){this.fc=this.snap[Math.min(k,this.snap.length-1)];this.fk=k}return this.fc}
+ flows(){if(!this.snap)this.snap=[];const g=this.g,F=this.fl.fill(0),T=this.tr.fill(0),G2=this.ng.fill(0),stay=this.opt.stay,no=()=>0,n=[...g.vil.map(v=>({i:v.i,m:v.m*(.3+.7*ss(0,300,this.t))})),...this.towns.filter(t=>t.D&&t.born<=this.t).map(t=>({i:t.i,m:t.P[t.P.length-1]/22})),...this.out().map(q=>({i:q.n,m:q.m}))];
+  for(let a=0;a<n.length;a++){const{D,P}=this.tree(n[a].i);for(let b=0;b<a;b++){const c=D[n[b].i];if(c>1e8)continue;const f=n[a].m*n[b].m/(c+14)**1.7;let k=n[b].i;const p=[],cc=[0];while(k>=0){p.push(k);if(P[k]>=0)cc.push(D[k]-D[P[k]]);const e=k%N;F[k]+=dist(e,n[a].i%N)<4||dist(e,n[b].i%N)<4?f*OWN:f;const q=P[k];if(q>=0){const w=k>=N,v=q>=N;if(w!=v)T[w?q:k]+=f;else if(w){const s=g.sea[k-N],u=g.sea[q-N];if(s!=u)T[s?q-N:k-N]+=f}else if(!stay&&0){if(g.st[k]!=g.st[q])T[g.st[k]?q:k]+=.6*f;if(g.riv[q]!=g.riv[k]&&g.Q[g.riv[q]?q:k]>g.big)T[g.riv[q]?k:q]+=.5*f}}k=q}if(stay){const put=i=>G2[i]+=f/2;nights(g,p,cc,no,put);p.reverse();cc.push(0);cc.reverse();cc.pop();cc.unshift(0);cc.length=p.length;nights(g,p,cc,no,put)}}}
+  {const k=Math.floor(this.t/20);if(!this.snap[k])this.snap[k]=[F.slice(),G2.slice()]}
+  const A=this.att=new Float32Array(N),R=[];for(let y=-2;y<=2;y++)for(let x=-2;x<=2;x++)if(x*x+y*y<6)R.push([x,y]);for(const i of g.ord){if(!g.main(i)||g.riv[i]||g.st[i])continue;let v=0;const X=i%W,Y=i/W|0;for(const[a,b]of R)if(X+a>=0&&Y+b>=0&&X+a<W&&Y+b<H){const j=(Y+b)*W+X+a;v+=(this.opt.ship?T[j]:0)+.6*G2[j]+.1*F[j]}A[i]=v}}
+ foundNat(){const g=this.g,Tn=this.towns.filter(t=>t.D);if(Tn.length>25)return;let b=-1,bs=0,top=0;for(const i of g.ord){const a=this.att[i];if(!a)continue;top=Math.max(top,a);let v=a*(.25+g.Yb[i])*Math.exp(-30*g.sl[i]);if(v<bs)continue;for(const t of this.towns){const d=dist(t.i,i);v*=d<6?0:1-Math.exp(-((d/13)**2));if(v<bs)break}if(v>bs){bs=v;b=i}}
+  if(b<0||(Tn.length>3&&bs<.012*top))return;let ty='plain',bd=4.01;for(const k in g.geo)if(k!='coast'||ty=='plain')for(const j of g.geo[k]){const d=dist(j,b);if(d<bd){bd=d;ty=k}}this.add(ty,b,this.t)}
+ found(){if(this.opt.nat)return this.foundNat();let b=null,bs=.0;for(const s of this.pool){let d=1e9;for(const t of this.towns)d=Math.min(d,dist(t.i,s.i));if(d<7){s.dead=1;continue}const v=s.score*(this.towns.length?Math.exp(-d/70):1)*(.7+.6*this.r());if(v>bs){bs=v;b=s}}
+  this.pool=this.pool.filter(s=>s!=b&&!s.dead);if(b)this.add(b.type,b.i,this.t)}
+ net(src){const D=new Map([[src,0]]),P=new Map,q=new Heap,o=[];q.push(0,src);const done=new Set;while(q.size){const i=q.pop();if(done.has(i))continue;done.add(i);o.push(i);for(let d=0;d<8;d++)if(this.rd[i]>>d&1){const j=nb(i,d),c=D.get(i)+cost(this.g,i,j,d,this.rd);if(!(D.get(j)<=c)){D.set(j,c);P.set(j,i);q.push(c,j)}}}return{D,P,o}}
+ build(a,b){const g=this.g,p=walk(dijk(g,b.i,this.rd,a.i).P,a.i);if(p[p.length-1]!=b.i)return;const isNew=[];
+  for(let k=0;k<p.length-1;k++){let d=0;while(nb(p[k],d)!=p[k+1])d++;isNew.push(!(this.rd[p[k]]>>d&1));this.rd[p[k]]|=1<<d;this.rd[p[k+1]]|=1<<(d+4)%8}
+  const xy=i=>[i%W+.5,(i/W|0)+.5];p.forEach((i,k)=>{if(this.pos.has(i))return;const v=[0,0];let w=0;for(let m=-4;m<=4;m++){const q=p[k+m];if(q===undefined)continue;const z=5-Math.abs(m),c=xy(q);v[0]+=c[0]*z;v[1]+=c[1]*z;w+=z}this.pos.set(i,k==0||k==p.length-1?xy(i):[v[0]/w,v[1]/w])});
+  let c=null,n=0;isNew.forEach((v,k)=>{if(!v){c=null;return}if(!c||c.p.length>8){c={p:[p[k]],born:this.t+n*.35,s0:this.t/DT,f:[]};this.chunks.push(c)}c.p.push(p[k+1]);n++});
+  this.roads.push({a,b,p,born:this.t,done:this.t+n*.35});if(n>2)this.log.push({y:this.t,s:`「${a.name}」と「${b.name}」を結ぶ道`});
+  if(this.opt.inn)this.plan.push({p,at:this.t+n*.35+8})}
+ inns(p){const g=this.g,free=(i,r)=>!this.towns.some(t=>dist(t.i,i)<r);
+  if(this.opt.nat&&this.opt.stay){for(let w=0;w<2;w++){const c=[0];for(let k=1;k<p.length;k++){let d=0;while(nb(p[k-1],d)!=p[k])d++;c.push(cost(g,p[k-1],p[k],d))}const put=[];nights(g,p,c,i=>!free(i,2.5),(i,ty)=>put.push([i,ty]));for(const[i,ty]of put)if(!(w&&ty=='inn')&&free(i,ty=='inn'?5:3))this.add(ty,i,this.t+this.r()*4,1);p=[...p].reverse()}return}
+  p.forEach((i,k)=>{if(k&&g.riv[i]&&!g.riv[p[k-1]]&&g.Q[i]>g.big*.6&&free(i,4.5))this.add('bridge',g.riv[p[k-1]]?i:p[k-1],this.t+this.r()*4,1)});
+  let last=0;const stop=[];p.forEach((i,k)=>{if(!free(i,2.2))stop.push(k)});for(const s of[...stop,p.length-1]){const L=s-last,n=Math.round(L/12)-1;for(let m=1;m<=n;m++){const c=Math.round(last+L*m/(n+1));let b=-1,bs=-9;for(let q=-3;q<=3;q++){const i=p[c+q];if(i===undefined||g.riv[i]||!free(i,6))continue;const v=g.Y[i]+.3*g.near[i]-20*g.sl[i]-.05*Math.abs(q);if(v>bs){bs=v;b=i}}if(b>=0)this.add('inn',b,this.t+this.r()*4,1)}last=s}}
+ step(){const g=this.g,Tn=this.towns;this.t+=DT;const n=this.t/DT;if(this.opt.nat&&n%2==0)this.flows();
+  if(this.r()<(this.t<150?.5:.22))this.found();
+  this.plan=this.plan.filter(q=>q.at>this.t||(this.inns(q.p),0));
+  const pop=t=>t.P[t.P.length-1],ex=this.out(),Rn=[...Tn,...ex.filter(q=>q.D)],major=Rn.filter(t=>t.D);
+  if(n%2==0){// 交通量:人口の積を距離で割り、道の上を流す
+   const F=new Float32Array(N);this.reach=new Map;for(const a of Rn){const w=this.net(a.i);this.reach.set(a.id,w.D);const load=new Map;for(const b of Rn)if(b.id!=a.id&&w.D.has(b.i))load.set(b.i,(pop(a)*pop(b))**.5/(w.D.get(b.i)+6)**1.4);
+    for(let k=w.o.length-1;k>0;k--){const i=w.o[k],v=load.get(i)||0;if(!v)continue;F[i]+=v/2;const q=w.P.get(i);load.set(q,(load.get(q)||0)+v)}F[a.i]+=(load.get(a.i)||0)/2}this.flow=F;for(const t of Tn)t.trade=F[t.i];
+   let best=null,bs=0;for(let a=0;a<major.length;a++)for(let b=0;b<a;b++){const A=major[a],B=major[b],c=A.D[B.i];if(c>1e8||this.t-A.born<10||this.t-B.born<10)continue;const nd=this.reach.get(A.id)?.get(B.i);if(nd!==undefined&&this.tried.has(A.id+':'+B.id))continue;const lone=!this.rd[A.i]||!this.rd[B.i];const ratio=nd===undefined?9:nd/.45/c;if(ratio<1.9)continue;const v=(pop(A)*pop(B))**.5/c*(lone?6:nd===undefined?4:1);if(v>bs){bs=v;best=[A,B]}}
+   if(best&&bs>11){this.tried.add(best[0].id+':'+best[1].id);this.build(...best)}}
+  // 街の人口:地元の畑のぶんと、土地全体の余剰を交易量に応じて分け合うぶん
+  const pool=g.farmTot*10*(.2+.8*ss(0,420,this.t))+ex.reduce((v,q)=>v+q.m,0)*4,sh=new Map;let S1=0,S2=0;for(const t of Tn){t.nt=this.opt.nat?this.att[t.i]||0:0;S1+=t.nt;S2+=t.trade}let sw=0;for(const t of Tn){const q=(this.opt.nat?.7*t.nt/(S1||1):0)+(this.opt.nat?.3:1)*t.trade/(S2||1)+1e-4,w=q**.95*pop(t)**.38;sh.set(t,w);sw+=w}
+  for(const t of Tn){const p=pop(t),K=50+t.farm*(t.D?9:3)+pool*sh.get(t)/sw;const v=p+p*.02*DT*(1-p/K)*(p>K?.45:1);t.P.push(v);t.pk=Math.max(t.pk||0,v);if(!t.fell&&t.pk>700&&v<t.pk*.62){t.fell=1;this.log.push({y:this.t,s:`「${t.name}」が寂れる`})}}
+  if(this.t>=80){let b=Tn[0];for(const t of Tn)if(pop(t)>pop(b))b=t;if(b!=this.cap&&(!this.cap||pop(b)>pop(this.cap)*1.08)){this.cap=b;this.log.push({y:this.t,s:`「${b.name}」が最も大きな街になる`,big:1})}}
+  for(const c of this.chunks){let s=0;for(const i of c.p)s+=this.flow[i];c.f.push(s/c.p.length)}}}
+const popAt=(t,y)=>{const k=y/DT-t.s0;if(y<t.born)return 0;const a=cl(Math.floor(k),0,t.P.length-1),b=Math.min(a+1,t.P.length-1);return t.P[a]+(t.P[b]-t.P[a])*cl(k-a)};
+
+/* ---- 5. 描く ---- */
+const cv=$('c'),x=cv.getContext('2d'),base=document.createElement('canvas');base.width=W*S;base.height=H*S;
+const ramp=(st,v)=>{let k=1;while(k<st.length-1&&v>st[k][0])k++;const[a,p]=st[k-1],[b,q]=st[k],t=cl((v-a)/(b-a));return[p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t,p[2]+(q[2]-p[2])*t]};
+const LANDC=[[.12,[224,196,138]],[.24,[206,187,122]],[.33,[172,176,104]],[.43,[124,152,84]],[.55,[84,126,74]],[.8,[62,108,78]]],CLIMC=[[.1,[226,176,92]],[.24,[222,196,120]],[.42,[178,200,140]],[.6,[104,166,146]],[.85,[44,112,150]]];
+function rivers(g){// 本流から先に、上流へたどって線にする。平地では蛇行させる
+ const T=GF.t,Q=g.fQ,rc=g.frc,sea=g.fsea,min=26,kids=new Map,n=noise(12);for(const i of g.ford)if(Q[i]>min){const r=rc[i];kids.set(r,[...(kids.get(r)||[]),i])}
+ const pos=new Map,xy=i=>[(i%FW+.5)/2,((i/FW|0)+.5)/2],out=[],todo=[];for(const[r,l]of kids)if(r<0||sea[r])for(const i of l)todo.push([r,i]);todo.sort((a,b)=>Q[b[1]]-Q[a[1]]);
+ for(let z=0;z<todo.length;z++){let[r,i]=todo[z];const c=[r<0?i:r];for(;;){c.push(i);const l=(kids.get(i)||[]).sort((a,b)=>Q[b]-Q[a]);if(!l.length)break;for(const k of l.slice(1))todo.push([i,k]);i=l[0]}
+  if(c.length<5)continue;let p=c.map(xy);if(r<0){const[a,b]=p[0];p[0]=a<1?[-1,b]:a>W-1?[W+1,b]:b<1?[a,-1]:[a,H+1]}else if(pos.has(c[0]))p[0]=pos.get(c[0]);const m=c.length;for(let t=0;t<3;t++){const s=p.map(v=>v);for(let k=1;k<m-1;k++){let a=0,b=0,w=0;for(let d=-3;d<=3;d++){const e=s[k+d];if(!e)continue;const v=4-Math.abs(d);a+=e[0]*v;b+=e[1]*v;w+=v}p[k]=[a/w,b/w]}}
+  let ph=n(c[1]%97,3,2)*9;const s=p.map(v=>v);for(let k=1;k<m-1;k++){const i=c[k],a=s[k-1],b=s[k+1],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1,wd=Math.sqrt(Q[i]/2600),dz=Math.max(0,g.fh[c[Math.min(m-1,k+4)]]-Math.max(0,g.fh[c[Math.max(0,k-4)]])),flat=1-ss(.003,.03,dz);ph+=l/2/(.75+1.5*wd)*(1.1+.8*n(p[k][0]/5,p[k][1]/5,2));const am=flat*(.3+.75*wd)*Math.min(1,k/5,(m-1-k)/4)*(.6+.9*Math.abs(n(p[k][0]/8+9,p[k][1]/8,2)));p[k]=[s[k][0]-(b[1]-a[1])/l*am*Math.sin(ph),s[k][1]+(b[0]-a[0])/l*am*Math.sin(ph)]}
+  c.forEach((i,k)=>{if(k)pos.set(i,p[k])});out.push({p,q:c.map(i=>Q[i])})}
+ g.rl=out;g.fan=[];for(const d of g.delta){const o=[d.i%FW/2,(d.i/FW|0)/2],R=d.r/2*1.7;for(const s of[-.75,-.35,.4,.8]){const a=d.a+s+.2*n(s*9,d.i%50,2),e=[o[0]+Math.cos(a)*R,o[1]+Math.sin(a)*R],mid=[o[0]+Math.cos(a-s*.5)*R*.5+.5*n(s*7,d.i%31,2),o[1]+Math.sin(a-s*.5)*R*.5];g.fan.push({o,mid,e,Q:d.Q})}}}
+function paint(g,clim){const c=base.getContext('2d'),w=W*S,h=H*S,im=c.createImageData(w,h),n=noise(5),d=im.data;if(!g.rl)rivers(g);
+ const hh=new Float32Array(FN);for(let i=0;i<FN;i++)hh[i]=g.fsea[i]?-.007:Math.max(.005,g.fh[i]);if(OPEN)for(let i=0;i<FN;i++){const X=i%FW,Y=i/FW|0,a=cl(X,3,FW-4),b=cl(Y,3,FH-4);if((a!=X||b!=Y)&&!g.fsea[i]&&!g.fsea[b*FW+a])hh[i]=hh[b*FW+a]}const Z=enlarge(hh,FW,FH,3),wide=enlarge(blurG(hh,FW,FH,7),FW,FH,3),nr=enlarge(blurG(Float32Array.from(g.fsea,v=>v?0:1),FW,FH,7),FW,FH,3);
+ // 川沿いは乾いた土地でも緑になる
+ const wet=new Float32Array(FN);for(const i of g.ford)if(g.fQ[i]>90)wet[i]=Math.min(1.5,.5+g.fQ[i]/500);const wb=blurG(wet,FW,FH,2),mf=up2(g.M);for(let i=0;i<FN;i++)mf[i]=Math.max(mf[i],Math.min(.47,mf[i]+.7*wb[i]));const M=enlarge(mf,FW,FH,3),T=enlarge(g.T,W,H,S);
+ for(let y=0;y<h;y++)for(let X=0;X<w;X++){const p=y*w+X,o=p*4,e=n(X/26,y/26,4),f=n(X/5,y/5,2),z=Z[p]+e*.005;
+  if(z<0){const k=cl(nr[p]*2.1+e*.12),r=ss(.62,.95,k);d[o]=24+k*42+r*44;d[o+1]=76+k*62+r*40;d[o+2]=96+k*50+r*26}
+  else{const l=X?p-1:p,r=X<w-1?p+1:p,u=y?p-w:p,b=y<h-1?p+w:p,rough=1+n(X/9,y/9,3)*cl(Z[p]*3)*.45,gx=(Z[r]-Z[l])*3*rough,gy=(Z[b]-Z[u])*3*rough,sl=Math.hypot(gx,gy),t=T[p]+e*5;
+   let q=clim?ramp(CLIMC,M[p]):ramp(LANDC,M[p]+e*.09+f*.03);const mix=(k,C)=>{q=[q[0]+(C[0]-q[0])*k,q[1]+(C[1]-q[1])*k,q[2]+(C[2]-q[2])*k]};
+   if(clim)mix(ss(12,-4,t)*.9,[236,240,246]);else{mix(ss(7,1,t)*.75,[158,160,132]);mix(ss(.028,.075,sl+f*.012)*.85,[142,128,112]);mix(ss(.5,.7,Z[p]+e*.1)*.6,[150,142,132]);mix(ss(-1,-6,t+f*2.5)*(1-.6*ss(.05,.12,sl))*.94,[244,247,248]);mix(ss(.006,.001,z)*.7,[226,212,164])}
+   const s=(gx+gy)*11,L=(1+s/(1+Math.abs(s)*(s<0?1.25:1.1)))*(1+cl((Z[p]-wide[p])*2.6,-.24,.16))*(1+e*.07+f*.045);d[o]=q[0]*L;d[o+1]=q[1]*L;d[o+2]=q[2]*L}d[o+3]=255}
+ c.putImageData(im,0,0);
+ // 森の木
+ if(!clim){const r=rng(8);for(let i=0;i<N;i++){const m=g.M[i];if(g.sea[i]||g.riv[i]||g.sl[i]>.05||g.T[i]<2)continue;const k=ss(.36,.6,m+.25*n(i%W/7,(i/W|0)/7,3))*2.6;for(let a=0;a<k;a++){const X=(i%W+r())*S,Y=((i/W|0)+r())*S,z=1.3+r()*1.1;c.fillStyle='#1f3d2a59';c.beginPath();c.arc(X+.8,Y+.9,z,0,7);c.fill();c.fillStyle=r()<.5?'#5b8a55b0':'#48784cb0';c.beginPath();c.arc(X,Y,z,0,7);c.fill()}}}
+ // 川
+ c.lineCap=c.lineJoin='round';const wd=q=>.5+6.6*Math.sqrt(q/2600);for(const f of g.fan){c.beginPath();c.moveTo(f.o[0]*S,f.o[1]*S);for(let k=1;k<=24;k++){const t=k/24,X=(1-t)**2*f.o[0]+2*t*(1-t)*f.mid[0]+t*t*f.e[0],Y=(1-t)**2*f.o[1]+2*t*(1-t)*f.mid[1]+t*t*f.e[1];c.lineTo(X*S,Y*S);if(g.fsea[cl(Y*2|0,0,FH-1)*FW+cl(X*2|0,0,FW-1)])break}c.save();c.strokeStyle='#2f7488';c.lineWidth=wd(f.Q)*.38;c.stroke();c.restore()}
+ for(const pass of[0,1])for(const{p,q}of g.rl)for(let k=p.length-2;k>=(q[1]>400?0:0);k--){const a=p[k+1],b=p[k],pr=p[Math.min(p.length-1,k+2)],m=k+1==p.length-1?a:[(a[0]+pr[0])/2,(a[1]+pr[1])/2],e=k==0?b:[(a[0]+b[0])/2,(a[1]+b[1])/2],v=wd(q[k+1]);c.beginPath();c.moveTo(((k+1==p.length-1?a[0]:(pr[0]+a[0])/2))*S,(k+1==p.length-1?a[1]:(pr[1]+a[1])/2)*S);if(k+1==p.length-1)c.lineTo(e[0]*S,e[1]*S);else{c.quadraticCurveTo(a[0]*S,a[1]*S,e[0]*S,e[1]*S)}c.strokeStyle=pass?'#33788c':'#1f4a4c40';c.lineWidth=pass?v:v+1.8;c.stroke()}}
+const TC={mouth:'#125a8c',pass:'#6b3f1d',ford:'#0f6b58'};
+const SIZE={s:.1,m:.25,l:.5},EW=()=>[{i:(H>>1)*W,z:'l',a:100,b:400},{i:(H>>1)*W+W-1,z:'l',a:100,b:400}];let gates=EW(),gauto=1;
+function RG(){const g=G,r=rng(seed+555),out=[],E=[];for(let x=9;x<W-9;x++)E.push(x,(H-1)*W+x);for(let y=9;y<H-9;y++)E.push(y*W,y*W+W-1);const C=E.filter(i=>g.sea[i]?opt.boat:g.main(i)&&!g.riv[i]&&!g.st[i]&&g.Y[i]>.06),n=2+(r()*3|0);for(let k=0;k<200&&out.length<n&&C.length;k++){const i=C[r()*C.length|0];if(g.sea[i]&&r()<.45)continue;if(out.some(q=>dist(q.i,i)<70-k*.25))continue;const a=out.length?Math.round(r()*25)*10:0,b=out.length&&r()<.65?Math.min(MAX,a+150+Math.round(r()*25)*10):MAX;out.push({i,z:'sml'[out.length?r()*3|0:1+(r()*2|0)],a,b})}return out}
+const gname=(q,k)=>{const x=q.i%W,y=q.i/W|0,m=Math.min(x,W-1-x,y,H-1-y),e=m==x?'西':m==W-1-x?'東':m==y?'北':'南',n=gates.slice(0,k).filter((v,j)=>gname(v,j).startsWith(e)).length;return e+'の国'+(n?'・'+(n+1):'')};
+const reach=(g,q)=>g.sea[q.i]?(opt.boat?'':'船を使わないので届きません'):g.main(q.i)?'':'道が通じない場所です';
+let G,sim,ops=[],w0=1,rec=null,year=0,playing=false,mode='look',pick=-1,seed=(Math.random()*1e5)|0,H0,hist=[];
+const opt={nat:1,stay:1,boat:1,ship:1,mouth:1,pass:1,ford:1,inn:1},font='"Zen Antique","Hiragino Mincho ProN","Noto Serif CJK JP",serif';
+function text(s,X,Y,z,c='#1c1a17'){x.font=`${z}px ${font}`;x.lineWidth=z*.28;x.strokeStyle='#fffdf2e6';x.lineJoin='round';x.strokeText(s,X,Y);x.fillStyle=c;x.fillText(s,X,Y)}
+function draw(){x.drawImage(base,0,0);const y=year,g=G,small=rec?1.1:cv.clientWidth<620?1.7:cv.clientWidth<1000?1.35:1;x.textAlign='center';x.textBaseline='middle';
+ const T=sim.towns.filter(t=>t.born<=y).map(t=>({t,p:popAt(t,y)}));
+ // 畑
+ for(const{t,p}of T){const m=Math.min(t.cells.length,p/38);for(let k=0;k<m;k++){const i=t.cells[k];if(g.riv[i])continue;x.fillStyle=(i*7+(i/W|0)*3)%3?'#e6cf6aa8':'#c9c257a8';x.fillRect(i%W*S+.6,(i/W|0)*S+.6,S-1.2,S-1.2)}}
+ // 村
+ if(opt.nat)for(const v of g.vil){const X=(v.i%W+.5)*S,Y=((v.i/W|0)+.5)*S;if(T.some(({t})=>dist(t.i,v.i)<3))continue;const k=Math.min(4,1+Math.floor(y/110));for(let a=0;a<k*2;a++){x.fillStyle=a%3?'#e6cf6a99':'#c9c25799';x.fillRect(X+[8,-14,6,-12,14,-6,-2,2][a],Y+[4,-2,-9,6,-4,-13,9,-9][a],6,5)}for(let a=0;a<k;a++){const q=X+[0,7,-7,3][a],w=Y+[0,3,2,-6][a];x.fillStyle='#fff8e6';x.fillRect(q-1.8,w-1,3.6,2.8);x.fillStyle='#6d5a3c';x.beginPath();x.moveTo(q-2.7,w-.8);x.lineTo(q,w-3.4);x.lineTo(q+2.7,w-.8);x.fill()}}
+ // 人と荷の流れ(陸は橙、水は白)
+ if(opt.nat&&$('goods').checked){const[F,NG]=sim.flowAt(y);let m=0;for(let i=0;i<N;i++)m=Math.max(m,F[i],F[i+N]);x.lineCap='round';for(let i=0;i<N;i++)for(const o of[0,N]){const v=F[i+o]/m;if(v<.006)continue;x.fillStyle=o?`rgba(255,255,255,${.2+.7*v**.4})`:`rgba(224,96,20,${.15+.75*v**.4})`;x.beginPath();x.arc((i%W+.5)*S,((i/W|0)+.5)*S,1.1+5.5*v**.5,0,7);x.fill()}let q=0;for(let i=0;i<N;i++)q=Math.max(q,NG[i]);for(let i=0;i<N;i++){const v=NG[i]/(q||1);if(v<.14)continue;x.beginPath();x.arc((i%W+.5)*S,((i/W|0)+.5)*S,2+13*v**.5,0,7);x.fillStyle='#7a2c9c66';x.fill();x.lineWidth=1.5;x.strokeStyle='#fff';x.stroke()}}
+ // 道
+ x.lineCap='round';let len=0;for(const pass of[0,1])for(const c of sim.chunks){if(c.born>y)continue;const f=cl((y-c.born)/3+.15),n=Math.max(2,Math.ceil(c.p.length*f)),fl=c.f[cl(Math.floor(y/DT-c.s0)-1,0,c.f.length-1)]||0,w=1.7+Math.min(4,fl**.42*.24);
+  x.beginPath();for(let k=0;k<n;k++){const q=sim.pos.get(c.p[k]);x[k?'lineTo':'moveTo'](q[0]*S,q[1]*S);if(pass&&k)len+=dist(c.p[k],c.p[k-1])*KM}x.lineWidth=pass?w:w+2.6;x.strokeStyle=pass?'#fff3cf':'#5a3018';x.stroke()}
+ // 橋
+ x.strokeStyle='#5a3018';for(const r of sim.roads)if(r.done<=y)r.p.forEach((i,k)=>{if(k&&k<r.p.length-1&&g.riv[i]&&g.Q[i]>g.big*.6&&!g.riv[r.p[k-1]]){const q=sim.pos.get(i);x.fillStyle='#fff3cf';x.lineWidth=1.5;x.beginPath();x.arc(q[0]*S,q[1]*S,4,0,7);x.fill();x.stroke()}});
+ if($('cand').checked)for(const s of g.sites){if(!opt.nat&&T.some(({t})=>dist(t.i,s.i)<5))continue;const X=(s.i%W+.5)*S,Y=((s.i/W|0)+.5)*S,r=(opt.nat?8.5:11)*small;x.globalAlpha=opt.nat?.8:opt[s.type]?1:.35;x.beginPath();x.arc(X,Y,r,0,7);x.fillStyle='#fffdf2';x.fill();x.lineWidth=2;x.strokeStyle=TC[s.type];x.stroke();x.fillStyle=TC[s.type];x.font=`${r*1.25}px ${font}`;x.fillText({mouth:'河',pass:'峠',ford:'瀬'}[s.type],X,Y+.5);x.globalAlpha=1}
+ if($('cand').checked)for(const i of g.passes){const X=(i%W+.5)*S,Y=((i/W|0)+.5)*S;x.lineWidth=2.4;x.strokeStyle='#3b2413';for(const q of[-1,1]){x.beginPath();x.arc(X+q*9,Y,7,q<0?-.9:Math.PI-.9,q<0?.9:Math.PI+.9);x.stroke()}}
+ // 家なみ
+ T.sort((a,b)=>a.t.y-b.t.y);let total=0;for(const{t,p}of T){total+=p;const X=t.x*S,Y=t.y*S,age=y-t.born;if(age<14){x.beginPath();x.arc(X,Y,6+age*2.2,0,7);x.lineWidth=3;x.strokeStyle=`rgba(184,50,31,${1-age/14})`;x.stroke()}
+  const n=Math.max(1,Math.min(120,Math.round((p/70)**.72))),hs=[];for(let k=0;k<n*1.8&&hs.length<n;k++){const a=k*2.4+t.id,r=3.9*Math.sqrt(k),hx=X+r*Math.cos(a),hy=Y+r*Math.sin(a)*.8,c=(hy/S|0)*W+(hx/S|0);if(k&&(hy<0||hy>=H*S||hx<0||hx>=W*S||g.sea[c]||g.riv[c]))continue;hs.push([hx,hy,k])}
+  if(p>4000){const R=3.9*Math.sqrt(n)+4;x.beginPath();x.ellipse(X,Y,R,R*.82,0,0,7);x.fillStyle='#d8cdb4';x.fill();x.lineWidth=2.4;x.strokeStyle='#4a4036';x.stroke()}
+  hs.sort((a,b)=>a[1]-b[1]);for(const[hx,hy,k]of hs){const z=k==0&&p>1500?1.7:1;x.fillStyle='#fff8e6';x.fillRect(hx-2.6*z,hy-1.5*z,5.2*z,3.6*z);x.fillStyle=t.type=='inn'?'#2d4f73':t.type=='foot'?'#7a4a9c':t.type=='ferry'?'#0f7a80':'#b8321f';x.beginPath();x.moveTo(hx-3.5*z,hy-1.2*z);x.lineTo(hx,hy-4.6*z);x.lineTo(hx+3.5*z,hy-1.2*z);x.fill();x.lineWidth=.7;x.strokeStyle='#3b1a12';x.stroke()}}
+ // 名前(大きい街から、重ならないものだけ)
+ const box=[[150,H*S-34,140,60]];
+ if(opt.nat)gates.forEach((q,k)=>{const gx=q.i%W,gy=q.i/W|0,m=Math.min(gx,W-1-gx,gy,H-1-gy),a=m==gx?0:m==W-1-gx?Math.PI:m==gy?Math.PI/2:-Math.PI/2,X=(gx+.5)*S,Y=(gy+.5)*S,on=y>=q.a&&y<q.b&&!reach(g,q),z=17*small,nm=gname(q,k);x.save();x.globalAlpha=on?1:.5;x.translate(X,Y);x.rotate(a);x.scale(small,small);x.beginPath();x.moveTo(-4,-9);x.lineTo(16,-9);x.lineTo(16,-18);x.lineTo(36,0);x.lineTo(16,18);x.lineTo(16,9);x.lineTo(-4,9);x.closePath();x.fillStyle=on?'#e8a33d':'#b9c4c4';x.fill();x.lineWidth=2.5;x.strokeStyle='#3b2413';x.stroke();x.restore();
+  x.font=`${z}px ${font}`;const w=x.measureText(nm).width/2+4,lx=cl(X+Math.cos(a)*20*small,w+4,W*S-w-4),ly=cl(Y+Math.sin(a)*20*small+30*small,z,H*S-z);box.push([lx,ly,w,z]);x.globalAlpha=on?1:.6;x.textAlign='center';x.textBaseline='middle';text(nm,lx,ly,z);x.globalAlpha=1});for(const{t,p}of[...T].sort((a,b)=>b.p-a.p)){if(box.length>(small>1.5?8:19)+(opt.nat?gates.length:0))break;const z=(p>12000?27:p>5000?21:p>1500?17:14)*small;x.font=`${z}px ${font}`;const w=x.measureText(t.name).width/2+4,X=cl(t.x*S,w,W*S-w),Y=t.y*S+(t.y>H-10?-1:1)*(3.2*Math.sqrt(Math.min(120,(p/70)**.72))+z*.5+9);if(box.some(b=>Math.abs(b[0]-X)<b[2]+w&&Math.abs(b[1]-Y)<(b[3]+z)*.6))continue;box.push([X,Y,w,z]);text(t.name,X,Y,z)}
+ if(pick>=0){x.lineWidth=3;x.strokeStyle='#fff';x.strokeRect((pick%W)*S-6,(pick/W|0)*S-6,18,18)}
+ // 縮尺と方位
+ const sx=28,sy=H*S-26;x.fillStyle='#fffdf2d9';x.fillRect(sx-14,sy-28,268,42);x.fillStyle='#1c1a17';x.fillRect(sx,sy-2,240,4);x.textAlign='left';x.font=`17px ${font}`;x.fillText('150 km',sx,sy-14);x.textAlign='right';x.fillText('上が北',sx+240,sy-14);
+ $('y').textContent=Math.floor(y);$('s1').textContent=T.length;$('s2').textContent=(Math.round(total/100)*100).toLocaleString();$('s3').textContent=Math.round(len).toLocaleString()+' km';$('yr').value=y;
+ const L=sim.log.filter(e=>e.y<=y).sort((a,b)=>b.y-a.y),key=L.length+':'+sim.uid+':'+Math.floor(y/10);if(key!=draw.k){draw.k=key;$('log').innerHTML=L.slice(0,80).map(e=>`<li><b>${Math.floor(e.y)}年</b><span>${e.s}</span></li>`).join('')||'<li><b>0年</b><span>まだ誰もいない</span></li>';live(T)}}
+const R=[['河は低いほうへ流れる','規則として指定','流れ先をいつも低いほうに取り、必ず海か地図の外まで届かせています。平地での蛇行は、見た目のために加えた線です。'],['平地は河口のあたりに広がる','規則として指定','低い川沿いには土砂が積もるものとして、大きな川ほど広く平らにし、河口の先には三角州を置いています。'],['盆地の水は谷を刻んで出ていく','計算の結果','必ず海か地図の外へ出る、という前提だけを置いています。窪地に水がたまり、いちばん低い縁からあふれ、そこが削れて谷になります。'],['北は寒く、南は暑い','規則として指定','緯度と標高で気温を決め、寒さは畑の実りを減らします。'],['街ができる三つの場所','',''],['道は街と街を結ぶ','規則として指定','人口が多く近い街どうしから、手間が最小の経路で道を通します。'],['道に宿ができ、街に育つ','規則として指定',''],['砂漠と湿地は隣り合わない','計算の結果','湿った風が山で雨を落とし、風下が乾きます。季節で変わる風と、海からの距離も数えるので、海に近い土地は砂漠になりにくくなります。']];
+$('rules').innerHTML=R.map((r,i)=>`<li><h3>${i+1}. ${r[0]}</h3><p id="t${i}">${r[2]}</p>${i==4?'<label class="nk"><input type="checkbox" id="o_stay" checked>難所の手前で泊まる</label><label class="nk"><input type="checkbox" id="o_boat" checked>海と大きな川で船を使う</label><label class="nk"><input type="checkbox" id="o_ship" checked>積み替えに人手がいる</label>'+['mouth','pass','ford'].map(k=>`<label class="bk"><input type="checkbox" id="o_${k}" checked>${TYPE[k][0]}</label>`).join(''):i==6?'<label><input type="checkbox" id="o_inn" checked>宿場と渡河点の街</label>':''}<p class="v" id="v${i}"></p><p class="k" id="k${i}">${r[1]}</p></li>`).join('');
+function rules(){const n=opt.nat;$('t4').textContent=n?'場所は指定していません。村の位置は畑の実りだけで決め、人と荷が手間の少ない筋を通り、積み替え、宿泊、往来の多い所に街ができます。':'河口、峠のふもと、浅瀬を候補にして、そこに街を置きます。';$('t6').textContent=n&&opt.stay?'一日に歩ける手間に限りがあり、山地と大きな川の途中では泊まれない、とだけ決めています。越えきれない人が手前で泊まり、そこに宿ができます。':'約30km(徒歩一日)ごとの宿と、川を渡る所の街を置いています。';$('k6').textContent=n&&opt.stay?'仕組みは指定、場所は計算の結果':'規則として指定';$('k4').textContent=n?'計算の結果(上に詳しい比較)':'規則として指定';document.querySelectorAll('.nk').forEach(e=>e.hidden=!n);document.querySelectorAll('.bk').forEach(e=>e.hidden=n);$('ev').hidden=!n}
+const pc=(a,b)=>b?Math.round(a/b*100)+'%':'–';
+function facts(){const g=G,L=g.ord;let na=0,nf=0,af=0,adj=0;const mouths=L.filter(i=>g.sea[g.rc[i]]&&g.Q[i]>g.big*.7),flat=i=>g.sl[i]<.006;const tn=[0,0],ts=[0,0];
+ for(const i of L){for(let d=0;d<8;d++){const j=nb(i,d);if(j>=0&&g.bio[i]==4&&g.bio[j]==1)adj++}if(flat(i))af++;if(mouths.some(m=>dist(m,i)<16)){na++;if(flat(i))nf++}const y=i/W|0;if(y<30){tn[0]+=g.T[i];tn[1]++}if(y>=H-45){ts[0]+=g.T[i];ts[1]++}}
+ const b=k=>L.filter(i=>g.bio[i]==k).length;
+ $('v0').textContent=`川の${g.seg.toLocaleString()}区間のうち、上りは${g.up}`;$('v1').textContent=`平らな土地の割合:大きな河口から40km以内 ${pc(nf,na)}、陸地全体 ${pc(af,L.length)}`;$('v2').textContent=`水の出口がない窪地:${g.sink}か所`;
+ $('v3').textContent=`平均気温:北側 ${tn[1]?(tn[0]/tn[1]).toFixed(1)+'℃':'陸なし'}、南側 ${ts[1]?(ts[0]/ts[1]).toFixed(1)+'℃':'陸なし'}`;$('v7').textContent=`砂漠 ${pc(b(4),L.length)}、湿地 ${pc(b(1),L.length)}、接している所 ${adj}`}
+function rank(T){return T.filter(o=>o.t.D).sort((a,b)=>b.p-a.p).slice(0,12)}
+function live(T){if(opt.nat){const B=rank(T),n=B.length||1,E=[['mouth','河口'],['ford','浅瀬'],['pass','峠のふもと'],['conf','川の合流点(本にない)'],['coast','海辺(本にない)']].map(([k,l])=>{const a=B.filter(o=>G.nearTo(k,o.t.i)).length/n,b=G.baseRate[k];return`<div class="er"><h3>${l}</h3><div class="b"><i style="width:${a*100}%"></i><span>街 ${pc(a,1)}</span></div><div class="b g"><i style="width:${b*100}%"></i><span>土地全体 ${pc(b,1)}</span></div></div>`});$('bars').innerHTML=E.join('');$('evn').textContent=B.length}const c=k=>T.filter(o=>o.t.type==k).length;$('v4').textContent=opt.nat?`本の三つのどれかに近い街:大きいほうから${rank(T).length}のうち${rank(T).filter(o=>['mouth','pass','ford'].some(k=>G.nearTo(k,o.t.i))).length}`:T.length&&c('rand')?`三つとも外したので、平地に無作為で ${c('rand')}か所`:`河口 ${c('mouth')}、峠のふもと ${c('pass')}、浅瀬 ${c('ford')}`;$('v5').textContent=`これまでに通した道:${sim.roads.filter(r=>r.born<=year).length}本`;const i=T.filter(o=>!o.t.D),z=i.filter(o=>o.p>1000).length;$('v6').textContent=opt.nat&&opt.stay?`宿 ${i.length}:川の手前 ${c('ferry')}、山の手前 ${c('foot')}、道の途中 ${c('inn')}(うち人口千人超 ${z})`:`宿 ${c('inn')}、渡河点の街 ${c('bridge')}(うち人口千人超 ${z})`}
+const to=y=>{while(sim.t<y+DT&&sim.t<MAX+DT)sim.step()};
+let uid=0;function restart(){glist();sim=new Sim(G,seed,opt);sim.uid=++uid;year=0;to(0);pick=-1;tell();draw()}
+let job=0;const nap=()=>new Promise(r=>setTimeout(r,20));
+async function plan(){if(!G.tree||G.tb!=opt.boat){G.tree=new Map;G.tb=opt.boat}if(!opt.nat)return;let k=0;for(const v of G.vil){if(!G.tree.has(v.i))G.tree.set(v.i,routes(G,v.i,opt.boat));if(++k%6==0){$('busy').textContent=`人と荷の道筋を調べています… ${Math.round(k/G.vil.length*100)}%`;await nap()}}}
+async function busy(f){const me=++job;$('busy').textContent='山を削り、川を流しています…';$('busy').hidden=false;await nap();try{await f()}finally{if(me==job)$('busy').hidden=true}}
+// 操作を順に記録し、同じ地図をあとで作り直せるようにする
+function apply(o){if(o.w){G=world(H0,o.w);return}hist.push({H0,G,n:ops.indexOf(o)});if(hist.length>12)hist.shift();const s=o.p,up=o.up,n=noise(seed+o.n),h=G.fh.slice();for(let i=0;i<FN;i++)if(G.fsea[i])h[i]=Math.min(h[i],-.02);const zz=0;for(let i=0;i<FN;i++){const X=(i%FW+.5)/2,Y=((i/FW|0)+.5)/2;let m=99;for(const p of s)m=Math.min(m,Math.hypot(p[0]-X,p[1]-Y));if(m<16){const k=Math.exp(-((m/6)**2))*(1+1.1*n(X/6,Y/6,5));h[i]+=up?.5*k:-.35*k;if(!up&&h[i]<0&&h[i]>-.01)h[i]=-.01}}H0={f:h,s:seed,open:H0.open};G=world(H0,G.wind)}
+function keep(){try{localStorage.setItem('machi-map2',JSON.stringify({gates,gauto,z:zone,k:$('preset').value,seed,w0,ops,opt}))}catch{}}
+async function show(go){if(gauto)gates=$('preset').value=='free'?RG():EW();sim=null;await plan();$('wind').value=G.wind;$('num').value=seed;paint(G,$('climate').checked);facts();restart();$('undo').disabled=!hist.length;keep();setPlay(go)}
+function build(go,saved=[]){busy(async()=>{hist=[];ops=[];w0=saved.length?w0:+$('wind').value;H0=source($('preset').value,seed);G=world(H0,w0);for(const o of saved){ops.push(o);apply(o);await nap()}await show(go)})}
+const act=(o,go)=>busy(async()=>{ops.push(o);apply(o);await show(go)});
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+function setPlay(v){playing=v;$('play').textContent=v?'一時停止':'再生'}
+const BN=['海','湿地','草原','森','砂漠','寒地','岩山'];
+function tell(){if(mode=='gate'){$('info').textContent=opt.nat?'地図を押すと、いちばん近い端に出入口ができます(6か所まで)。':'出入口は、街のでき方が「自然発生」のときだけ働きます。';return}if(mode!='look'){$('info').textContent=mode=='up'?'地図の上をなぞると山ができます。指を離すと川と気候を計算し直します。':'地図の上をなぞると土地が低くなります。削りきると海になります。';return}
+ if(pick<0){$('info').textContent='地図を押すと、その土地や街のことがわかります。';return}const t=sim.towns.filter(t=>t.born<=year&&dist(t.i,pick)<4).sort((a,b)=>dist(a.i,pick)-dist(b.i,pick))[0],i=pick;
+ $('info').textContent=t?`${t.name}:${Math.floor(t.born)}年にできた街。理由は、${opt.nat&&TYPE[t.type]&&t.D?'人と荷が集まったから。場所は'+(t.type=='plain'?'本の三つの立地から外れた所':TYPE[t.type][0]):TYPE[t.type][0]}。人口 約${(Math.round(popAt(t,year)/10)*10).toLocaleString()}人。`:G.sea[i]?'海':`${BN[G.bio[i]]}${G.riv[i]?'を流れる川':''}。標高 約${Math.round(G.h[i]*300)*10}m、平均気温 ${G.T[i].toFixed(0)}℃、畑の実り ${pc(G.Y[i],1)}。`}
+function glist(){$('gl').innerHTML=gates.map((q,k)=>`<li><b>${gname(q,k)}(${G.sea[q.i]?'海路':'陸路'})</b><label>取引の大きさ <select id="g_z${k}" data-k="${k}" data-f="z">${[['s','小'],['m','中'],['l','大']].map(([v,l])=>`<option value="${v}"${q.z==v?' selected':''}>${l}</option>`).join('')}</select></label><label>始まり <input type="number" id="g_a${k}" data-k="${k}" data-f="a" min="0" max="600" step="10" value="${q.a}"> 年</label><label>終わり <input type="number" id="g_b${k}" data-k="${k}" data-f="b" min="0" max="600" step="10" value="${q.b}"> 年</label><button data-k="${k}" data-f="x">消す</button><em>${!opt.nat?'「本の規則」では働きません':reach(G,q)||(q.b<=q.a?'終わりを始まりより後にしてください':'')}</em></li>`).join('')||'<li>出入口はありません。地図の中だけで取引します。</li>'}
+function redo(){keep();glist();busy(async()=>{sim=null;await plan();restart();setPlay(!still)})}
+$('gl').onchange=e=>{const{k,f}=e.target.dataset;if(k===undefined)return;gates[k][f]=f=='z'?e.target.value:cl(Math.round(+e.target.value)||0,0,MAX);gauto=0;redo()};
+$('gl').onclick=e=>{const b=e.target.closest('button');if(b){gates.splice(+b.dataset.k,1);gauto=0;redo()}};$('g_ew').onclick=()=>{gates=EW();gauto=$('preset').value=='free'?0:1;redo()};$('g_no').onclick=()=>{gates=[];gauto=0;redo()};$('g_rn').onclick=()=>{if(!G)return;gates=RG();gauto=$('preset').value=='free'?1:0;redo()};
+let stroke=null;const at=e=>{const b=cv.getBoundingClientRect();return[(e.clientX-b.left)/b.width*W,(e.clientY-b.top)/b.height*H]};
+const brush=(X,Y)=>{x.fillStyle=mode=='up'?'#6b3f1d55':'#1d556655';x.beginPath();x.arc(X*S,Y*S,8*S,0,7);x.fill()};
+cv.addEventListener('pointerdown',e=>{if(!sim)return;const[X,Y]=at(e);if(mode=='gate'){const a=[[X,0],[W-X,1],[Y,2],[H-Y,3]].sort((p,q)=>p[0]-q[0])[0][1],cx=cl(X|0,0,W-1),cy=cl(Y|0,0,H-1),i=a==0?cy*W:a==1?cy*W+W-1:a==2?cx:(H-1)*W+cx;if(gates.length<6&&opt.nat&&!gates.some(q=>dist(q.i,i)<6)){gates.push({i,z:'l',a:0,b:MAX});gauto=0;redo()}return}if(mode=='look'){pick=cl(Y|0,0,H-1)*W+cl(X|0,0,W-1);tell();draw();return}setPlay(false);cv.setPointerCapture(e.pointerId);stroke=[[X,Y]];brush(X,Y)});
+cv.addEventListener('pointermove',e=>{if(!stroke)return;const p=at(e),l=stroke[stroke.length-1];if(Math.hypot(p[0]-l[0],p[1]-l[1])<3)return;stroke.push(p);brush(...p)});
+const end=()=>{if(!stroke)return;const s=stroke,up=mode=='up';stroke=null;act({p:s.map(p=>p.map(v=>+v.toFixed(2))),up:up?1:0,n:hist.length+1},!still)};
+cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',()=>{stroke=null;draw()});
+$('undo').onclick=()=>{const o=hist.pop();if(!o)return;H0=o.H0;G=o.G;ops.length=o.n;busy(()=>show(!still))};
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{mode=b.dataset.m;document.querySelectorAll('[data-m]').forEach(q=>q.setAttribute('aria-pressed',q==b));cv.classList.toggle('edit',mode!='look');tell()});
+$('new').onclick=()=>{seed=(Math.random()*1e5)|0;build(!still)};$('preset').onchange=()=>build(!still);$('wind').onchange=()=>act({w:+$('wind').value},!still);
+$('zone').onchange=e=>{zone=e.target.value;build(!still,ops.slice())};
+$('num').onchange=e=>{seed=cl(Math.floor(+e.target.value)||0,0,99999);build(!still)};
+$('play').onclick=()=>{if(!sim)return;if(!playing&&year>=MAX)restart();setPlay(!playing)};$('zero').onclick=()=>{if(!sim)return;year=0;draw();setPlay(true)};
+$('yr').oninput=e=>{if(!sim)return;setPlay(false);year=+e.target.value;to(year);draw();tell()};
+$('cand').onchange=$('goods').onchange=()=>sim&&draw();$('climate').onchange=e=>{if(!G)return;paint(G,e.target.checked);if(sim)draw()};
+for(const k in opt)$('o_'+k).onchange=e=>{opt[k]=k=='nat'?+e.target.value:e.target.checked?1:0;keep();rules();busy(async()=>{sim=null;await plan();restart();setPlay(true)})};
+let last=0;function tick(now){const dt=Math.min(.1,(now-last)/1000);last=now;if(playing&&sim&&!rec){year=Math.min(MAX,year+dt*+$('sp').value);to(year);draw();if(pick>=0)tell();if(year>=MAX)setPlay(false)}requestAnimationFrame(tick)}
+const ro=new ResizeObserver(()=>sim&&!stroke&&draw());ro.observe(cv);document.fonts?.ready.then(()=>sim&&draw());
+window.__t={gates:v=>{gates=v||EW()},rg:()=>{gates=RG();restart();setPlay(false);return gates.map((q,k)=>gname(q,k)+(G.sea[q.i]?'海':'陸')+q.z+q.a+'-'+q.b).join(' ')},zone:v=>{zone=v;$('zone').value=v},bio:()=>{const L=G.ord,f=k=>+(L.filter(i=>G.bio[i]==k).length/L.length).toFixed(2);return{wet:f(1),grass:f(2),forest:f(3),desert:f(4)}},own:v=>OWN=v,async go(p,s,o={}){Object.assign(opt,o);$('preset').value=p;seed=s;hist=[];ops=[];const a=performance.now();H0=source(p,s);const b=performance.now();G=world(H0,1);const c=performance.now();paint(G,false);const d=performance.now();facts();await plan();const e=performance.now();rules();restart();setPlay(false);return[b-a,c-b,d-c,e-d].map(Math.round)},year(y){setPlay(false);const a=performance.now();year=y;to(y);draw();return Math.round(performance.now()-a)},ev:()=>{const B=rank(sim.towns.map(t=>({t,p:popAt(t,year)}))),o={n:B.length};for(const k in G.geo)o[k]=[B.filter(b=>G.nearTo(k,b.t.i)).length/B.length,G.baseRate[k]];o.any3=[B.filter(b=>['mouth','pass','ford'].some(k=>G.nearTo(k,b.t.i))).length/B.length];o.base3=G.ord.filter(i=>G.main(i)&&G.Yb[i]>.2&&!G.riv[i]);o.any3.push(o.base3.filter(i=>['mouth','pass','ford'].some(k=>G.nearTo(k,i))).length/o.base3.length);delete o.base3;return o},pops:()=>sim.towns.map(t=>[Math.round(popAt(t,year)),t.type]).sort((a,b)=>b[0]-a[0]).map(v=>v[1]+v[0]).join(' '),log:()=>sim.log.filter(e=>/寂れ|最も/.test(e.s)).map(e=>e.y+e.s),clean:()=>{x.drawImage(base,0,0)},inns:()=>{const T=sim.towns.filter(t=>!t.D),o={};for(const k of['ferry','foot','inn']){const a=T.filter(t=>t.type==k).map(t=>popAt(t,year));o[k]=[a.length,a.reduce((x,y)=>x+y,0),a.filter(v=>v>1000).length]}return o},geo:()=>Object.fromEntries(Object.entries(G.geo).map(([k,v])=>[k,v.length]))};
+
+/* ---- 6. 動画 ---- */
+const FPS=30,vc=document.createElement('canvas');vc.width=W*S;vc.height=H*S;const vx=vc.getContext('2d');let blob=null,url='';
+function frame(y){year=y;to(y);draw();vx.drawImage(cv,0,0);const X=vc.width-250,Y=vc.height-104;vx.fillStyle='#fffdf2e6';vx.fillRect(X,Y,236,90);vx.fillStyle='#1c1a17';vx.textAlign='right';vx.textBaseline='alphabetic';vx.font=`46px ${font}`;vx.fillText(Math.floor(y)+' 年',X+220,Y+46);vx.font=`19px ${font}`;vx.fillText(`人口 ${$('s2').textContent} 人`,X+220,Y+76)}
+const lib=()=>window.Mp4Muxer?Promise.resolve():new Promise((ok,ng)=>{const e=document.createElement('script');e.src='https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.js';e.onload=ok;e.onerror=()=>ng(Error('lib'));document.head.append(e)});
+async function codec(){if(!window.VideoEncoder)return null;for(const c of['avc1.640028','avc1.4d0028','avc1.42e028']){const q={codec:c,width:vc.width,height:vc.height,bitrate:9e6,framerate:FPS};try{if((await VideoEncoder.isConfigSupported(q)).supported)return q}catch{}}return null}
+async function make(sec,me){const n=sec*FPS,hold=FPS*2,all=n+hold,at=k=>Math.min(MAX,k/n*MAX),prog=k=>{$('vbar').value=k/all;$('vmsg').textContent=`動画を作っています… ${Math.round(k/all*100)}%`};
+ let q=await codec();if(q)try{await lib()}catch{q=null}
+ if(q){const target=new Mp4Muxer.ArrayBufferTarget,mux=new Mp4Muxer.Muxer({target,video:{codec:'avc',width:vc.width,height:vc.height},fastStart:'in-memory'});let bad=null;
+  const enc=new VideoEncoder({output:(c,m)=>mux.addVideoChunk(c,m),error:e=>bad=e});enc.configure(q);
+  for(let k=0;k<all;k++){if(me.stop){enc.close();return null}if(bad)throw bad;frame(at(k));const f=new VideoFrame(vc,{timestamp:Math.round(k*1e6/FPS),duration:Math.round(1e6/FPS)});enc.encode(f,{keyFrame:k%60==0});f.close();if(k%3==0||enc.encodeQueueSize>4){prog(k);do await new Promise(r=>setTimeout(r));while(enc.encodeQueueSize>4&&!bad)}}
+  await enc.flush();if(bad)throw bad;enc.close();mux.finalize();return new Blob([target.buffer],{type:'video/mp4'})}
+ // MP4の書き出しがないブラウザでは、実時間で録画する
+ const type=['video/mp4','video/webm;codecs=vp9','video/webm'].find(t=>window.MediaRecorder?.isTypeSupported(t));if(!type||!vc.captureStream)throw Error('unsupported');
+ const mr=new MediaRecorder(vc.captureStream(FPS),{mimeType:type,videoBitsPerSecond:9e6}),parts=[];mr.ondataavailable=e=>parts.push(e.data);const end=new Promise(r=>mr.onstop=r);frame(0);mr.start();const t0=performance.now();
+ for(;;){const k=(performance.now()-t0)/1000*FPS;if(k>=all||me.stop)break;frame(at(k));prog(k);await new Promise(r=>requestAnimationFrame(r))}mr.stop();await end;return me.stop?null:new Blob(parts,{type:type.split(';')[0]})}
+const err=t=>{$('verr').hidden=!t;$('verr').textContent=t};
+function face(m){$('v_set').hidden=m!='set';$('v_run').hidden=m!='run';$('vout').hidden=$('vsave').hidden=m!='done';$('vgo').hidden=m=='run'||m=='done';$('vclose').textContent=m=='run'?'中止':'閉じる'}
+$('vopen').onclick=()=>{if(!sim)return;setPlay(false);err('');face('set');$('vd').showModal()};
+$('vgo').onclick=async()=>{const y0=year,me=rec={};err('');face('run');try{await document.fonts?.ready;blob=await make(+$('vlen').value,me);if(blob){if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(blob);$('vout').src=url;face('done')}}catch(e){face('set');err(e.message=='unsupported'?'このブラウザは動画の書き出しに対応していません。ChromeかEdge、Safariの新しい版で開いてください。':'動画を作れませんでした:'+e.message)}
+ rec=null;year=y0;to(y0);draw()};
+$('vsave').onclick=async()=>{err('');const fn=`machi-to-michi-${seed}.${blob.type.includes('mp4')?'mp4':'webm'}`;
+ // claude.ai の外(ローカルや GitHub Pages)では、ふつうのダウンロードにする
+ if(!window.claude?.use){const e=document.createElement('a');e.href=url;e.download=fn;e.click();err('ダウンロードを始めました。');return}
+ const d=await window.claude.use('downloads');if(!d){err('この画面では保存できません。claude.aiでこのページを開いて、もう一度試してください。');return}try{await d.save({filename:`machi-to-michi-${seed}.${blob.type.includes('mp4')?'mp4':'webm'}`,data:blob});err('保存しました。')}catch(e){err('保存されませんでした。もう一度押すとやり直せます。')}};
+$('vclose').onclick=()=>$('vd').close();$('vd').addEventListener('close',()=>{if(rec)rec.stop=1;$('vout').pause()});
+{let o=null;try{o=JSON.parse(localStorage.getItem('machi-map2'))}catch{}
+ if(o&&Number.isFinite(o.seed)&&Array.isArray(o.ops)){seed=o.seed;gauto=o.gauto?1:0;if(Array.isArray(o.gates))gates=o.gates.filter(q=>q.i>=0&&q.i<N&&SIZE[q.z]).slice(0,6).map(q=>({i:q.i|0,z:q.z,a:cl(+q.a||0,0,MAX),b:cl(+q.b||0,0,MAX)}));if(ZONE[o.z])zone=$('zone').value=o.z;$('preset').value=o.k;if(!$('preset').value)$('preset').value='range';w0=o.w0==-1?-1:1;$('wind').value=w0;for(const k in opt){opt[k]=(o.opt?.[k]??1)?1:0;if(k=='nat')$('o_nat').value=opt[k];else $('o_'+k).checked=!!opt[k]}rules();build(!still,o.ops)}else{rules();build(!still)}}
+requestAnimationFrame(tick);
+}
+</script></body></html>

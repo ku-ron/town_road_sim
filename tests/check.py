@@ -1,0 +1,106 @@
+"""画面の操作をひととおり確かめる。 python3 tests/check.py [--maps 40]
+動画の確認には H.264 を書き出せる Google Chrome が要る。"""
+import argparse, sys
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+ap = argparse.ArgumentParser()
+ap.add_argument("--maps", type=int, default=5, help="ランダム地形を何枚確かめるか")
+ap.add_argument("--no-video", action="store_true")
+a = ap.parse_args()
+URL = (Path(__file__).resolve().parent.parent / "index.html").as_uri()
+fails = []
+
+
+def check(name, ok, note=""):
+    print("OK " if ok else "NG ", name, note, flush=True)
+    if not ok:
+        fails.append(name)
+
+
+with sync_playwright() as p:
+    b = p.chromium.launch(channel="chrome")
+    pg = b.new_page(viewport={"width": 1280, "height": 800})
+    errors = []
+    pg.on("pageerror", lambda e: errors.append(str(e)))
+
+    def idle():
+        pg.wait_for_timeout(150)
+        pg.wait_for_function("document.getElementById('busy').hidden", timeout=60000)
+
+    def names():
+        return pg.locator("#gl b").all_inner_texts()
+
+    def number(n):
+        pg.fill("#num", str(n))
+        pg.press("#num", "Tab")
+        idle()
+
+    pg.goto(URL)
+    idle()
+    check("初期の隣国は東西", names() == ["西の国(海路)", "東の国(海路)"])
+
+    pg.select_option("#preset", "free")
+    idle()
+    number(4)
+    first = names()
+    pg.click("#new")
+    idle()
+    number(4)
+    check("同じ番号で同じ隣国", names() == first, " ".join(first))
+
+    pg.locator("#gl button").first.click()
+    idle()
+    edited = names()
+    pg.reload()
+    idle()
+    check("変えた隣国が再読み込み後も残る", names() == edited)
+    pg.click("#g_rn")
+    idle()
+    check("自動の配置に戻せる", names() == first)
+
+    pg.evaluate("scrollTo(0,0)")
+    pg.click("[data-m=up]")
+    pg.mouse.move(400, 300)
+    pg.mouse.down()
+    pg.mouse.move(420, 380)
+    pg.mouse.up()
+    idle()
+    v = pg.inner_text("#v0")
+    pg.reload()
+    idle()
+    check("盛った山が再読み込み後も残る", pg.inner_text("#v0") == v)
+    pg.click("#undo")
+    idle()
+
+    if not a.no_video:
+        pg.click("#vopen")
+        pg.select_option("#vlen", "15")
+        pg.click("#vgo")
+        pg.wait_for_selector("#vsave:visible", timeout=300000)
+        with pg.expect_download() as d:
+            pg.click("#vsave")
+        check("動画を保存できる", Path(d.value.path()).stat().st_size > 100_000, d.value.suggested_filename)
+        pg.click("#vclose")
+
+    pg.select_option("#o_nat", "0")
+    idle()
+    pg.evaluate("__t.year(400)")
+    check("本の規則で街ができる", "河口" in pg.inner_text("#v4"), pg.inner_text("#v4"))
+    pg.select_option("#o_nat", "1")
+    idle()
+
+    for s in range(a.maps):
+        pg.evaluate(f"__t.go('free',{9000 + s * 13})")
+        pg.evaluate("__t.rg()")
+        pg.evaluate("__t.year(600)")
+        n = pg.evaluate("__t.ev()")["n"]
+        ok = n >= 6 and "上りは0" in pg.inner_text("#v0") and ":0か所" in pg.inner_text("#v2")
+        check(f"ランダム地形 {9000 + s * 13}", ok, f"大きい街 {n}")
+
+    pg.set_viewport_size({"width": 390, "height": 844})
+    pg.wait_for_timeout(200)
+    check("スマホ幅で横にはみ出さない", pg.evaluate("document.documentElement.scrollWidth") <= 390)
+    check("スクリプトのエラーなし", not errors, " / ".join(errors)[:300])
+    b.close()
+sys.exit(1 if fails else 0)
