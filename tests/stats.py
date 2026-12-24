@@ -16,9 +16,15 @@ CASES = {
     "noboat": {"boat": 0, "stay": 1, "ship": 1, "res": 0},         # 船を使わない
     "noboat-nostay": {"boat": 0, "stay": 0, "ship": 1, "res": 0},  # さらに難所の手前で泊まらない
     "noboat-res": {"boat": 0, "stay": 1, "ship": 1, "res": 1},     # 船を使わず、塩と鉄あり
+    "pack": {"boat": 1, "stay": 1, "ship": 1, "res": 1, "pack": 1},               # 塩と鉄あり、山の積み替え
+    "smelt": {"boat": 1, "stay": 1, "ship": 1, "res": 1, "smelt": 1},             # 塩と鉄あり、精錬
+    "both": {"boat": 1, "stay": 1, "ship": 1, "res": 1, "pack": 1, "smelt": 1},   # 塩と鉄あり、山の積み替えと精錬
+    "noboat-both": {"boat": 0, "stay": 1, "ship": 1, "res": 1, "pack": 1, "smelt": 1},
 }
 URL = (Path(__file__).resolve().parent.parent / "index.html").as_uri()
-LABEL = {"mouth": "河口", "ford": "浅瀬", "pass": "峠のふもと", "conf": "合流点", "coast": "海辺", "any3": "本の三つ", "res": "産地"}
+LABEL = {"mouth": "河口", "ford": "浅瀬", "pass": "峠のふもと", "conf": "合流点", "coast": "海辺", "any3": "本の三つ", "res": "産地",
+         "iron": "鉄の産地", "hill": "山地の縁", "kiln": "精錬所",
+         "hillRest": "山地の縁(精錬所の近くを除く)", "passRest": "峠のふもと(精錬所の近くを除く)", "passPop": "峠のふもとの人口", "hillPop": "山地の縁の人口"}
 
 
 def run(maps):
@@ -34,7 +40,7 @@ def run(maps):
         for s, names in maps:
             kind = ["range", "basin", "inner", "isle"][s % 4]
             for name in names:
-                pg.evaluate(f"__t.go('{kind}',{1000 + s * 37},{json.dumps({'nat': 1, **CASES[name]})})")
+                pg.evaluate(f"__t.go('{kind}',{1000 + s * 37},{json.dumps({'nat': 1, 'pack': 0, 'smelt': 0, **CASES[name]})})")
                 pg.evaluate("__t.year(600)")
                 out.append((s, name, pg.evaluate("__t.ev()")))
         b.close()
