@@ -1,44 +1,60 @@
 """大きい街がどんな場所にできるかを、条件を変えて数える(ページ内「40枚の地図でまとめると」の元)。
-  python3 tests/stats.py                 全条件を40枚ずつ(1条件につき数分)
+  python3 tests/stats.py                 全条件を40枚ずつ
   python3 tests/stats.py noboat --maps 8 条件と枚数を絞る
+  python3 tests/stats.py --jobs 2        同時に動かすブラウザの数(既定は4)
 各値は「街の割合 / 住める土地全体の割合」。隣国なし、気候は中間、西風。"""
 import argparse, json
 from collections import defaultdict
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 CASES = {
-    "base": {"boat": 1, "stay": 1, "ship": 1},           # 既定
-    "noship": {"boat": 1, "stay": 1, "ship": 0},         # 積み替えの人手を数えない
-    "noboat": {"boat": 0, "stay": 1, "ship": 1},         # 船を使わない
-    "noboat-nostay": {"boat": 0, "stay": 0, "ship": 1},  # さらに難所の手前で泊まらない
+    "res": {"boat": 1, "stay": 1, "ship": 1, "res": 1},            # 既定(塩と鉄あり)
+    "base": {"boat": 1, "stay": 1, "ship": 1, "res": 0},           # 塩と鉄なし。以下も同じ
+    "noship": {"boat": 1, "stay": 1, "ship": 0, "res": 0},         # 積み替えの人手を数えない
+    "noboat": {"boat": 0, "stay": 1, "ship": 1, "res": 0},         # 船を使わない
+    "noboat-nostay": {"boat": 0, "stay": 0, "ship": 1, "res": 0},  # さらに難所の手前で泊まらない
+    "noboat-res": {"boat": 0, "stay": 1, "ship": 1, "res": 1},     # 船を使わず、塩と鉄あり
 }
-ap = argparse.ArgumentParser()
-ap.add_argument("cases", nargs="*", default=list(CASES))
-ap.add_argument("--maps", type=int, default=40)
-a = ap.parse_args()
 URL = (Path(__file__).resolve().parent.parent / "index.html").as_uri()
-LABEL = {"mouth": "河口", "ford": "浅瀬", "pass": "峠のふもと", "conf": "合流点", "coast": "海辺", "any3": "本の三つ"}
+LABEL = {"mouth": "河口", "ford": "浅瀬", "pass": "峠のふもと", "conf": "合流点", "coast": "海辺", "any3": "本の三つ", "res": "産地"}
 
-with sync_playwright() as p:
-    b = p.chromium.launch()
-    pg = b.new_page()
-    pg.goto(URL)
-    pg.wait_for_timeout(300)
-    pg.wait_for_function("document.getElementById('busy').hidden", timeout=90000)
-    pg.evaluate("__t.gates([])")
-    for name in a.cases:
-        tot, m = defaultdict(lambda: [0, 0]), 0
-        for s in range(a.maps):
+
+def run(maps):
+    """地図の番号ごとに、頼まれた条件をまとめて計算する"""
+    out = []
+    with sync_playwright() as p:
+        b = p.chromium.launch()
+        pg = b.new_page()
+        pg.goto(URL)
+        pg.wait_for_timeout(300)
+        pg.wait_for_function("document.getElementById('busy').hidden", timeout=90000)
+        pg.evaluate("__t.gates([])")
+        for s, names in maps:
             kind = ["range", "basin", "inner", "isle"][s % 4]
-            pg.evaluate(f"__t.go('{kind}',{1000 + s * 37},{json.dumps({'nat': 1, **CASES[name]})})")
-            pg.evaluate("__t.year(600)")
-            e = pg.evaluate("__t.ev()")
-            if not e.pop("n"):
-                continue
-            m += 1
+            for name in names:
+                pg.evaluate(f"__t.go('{kind}',{1000 + s * 37},{json.dumps({'nat': 1, **CASES[name]})})")
+                pg.evaluate("__t.year(600)")
+                out.append((s, name, pg.evaluate("__t.ev()")))
+        b.close()
+    return out
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("cases", nargs="*", default=list(CASES))
+    ap.add_argument("--maps", type=int, default=40)
+    ap.add_argument("--jobs", type=int, default=4)
+    a = ap.parse_args()
+    work = [(s, a.cases) for s in range(a.maps)]
+    with ProcessPoolExecutor(a.jobs) as ex:
+        rows = sorted((r for part in ex.map(run, [work[k :: a.jobs] for k in range(a.jobs)]) for r in part if r[2].pop("n")), key=lambda r: r[:2])
+    for name in a.cases:
+        tot, es = defaultdict(lambda: [0, 0]), [e for _, c, e in rows if c == name]
+        for e in es:
             for k, v in e.items():
                 tot[k][0] += v[0]
                 tot[k][1] += v[1]
+        m = len(es)
         print(name, f"{m}枚", "  ".join(f"{LABEL[k]} {v[0] / m:.0%}/{v[1] / m:.0%}" for k, v in tot.items()), flush=True)
-    b.close()

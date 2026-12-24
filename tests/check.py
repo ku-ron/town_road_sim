@@ -83,6 +83,32 @@ with sync_playwright() as p:
         check("動画を保存できる", Path(d.value.path()).stat().st_size > 100_000, d.value.suggested_filename)
         pg.click("#vclose")
 
+    def history():
+        pg.evaluate("__t.year(600)")
+        return pg.evaluate("__t.pops()")
+
+    pg.evaluate("scrollTo(0,0)")
+    history()
+    pg.evaluate("__t.pick(0)")
+    now = pg.inner_text("#why")
+    check("街を選ぶと理由が出る", "なぜ「" in now and "積み替え" in now and "うち鉄" in now)
+    pg.evaluate("__t.year(200)")
+    pg.evaluate("__t.pick(0)")
+    early = pg.inner_text("#why")
+    pg.evaluate("__t.year(600)")
+    pg.evaluate("__t.pick(0)")
+    check("年を戻すと理由も変わり、進めると元に戻る", early != now and pg.inner_text("#why") == now)
+
+    with_res = history()
+    pg.uncheck("#o_res")
+    idle()
+    check("塩と鉄を外すと歴史が変わる", history() != with_res)
+    pg.evaluate("__t.pick(0)")
+    check("外すと塩と鉄の行が消える", "うち塩" not in pg.inner_text("#why"))
+    pg.check("#o_res")
+    idle()
+    check("戻すと同じ歴史になる", history() == with_res)
+
     pg.select_option("#o_nat", "0")
     idle()
     pg.evaluate("__t.year(400)")
