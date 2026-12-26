@@ -10,7 +10,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 CASES = {
-    "res": {"boat": 1, "stay": 1, "ship": 1, "res": 1},            # 既定(塩と鉄あり)
+    "res": {"boat": 1, "stay": 1, "ship": 1, "res": 1},            # 塩と鉄あり、森の減少なし
     "base": {"boat": 1, "stay": 1, "ship": 1, "res": 0},           # 塩と鉄なし。以下も同じ
     "noship": {"boat": 1, "stay": 1, "ship": 0, "res": 0},         # 積み替えの人手を数えない
     "noboat": {"boat": 0, "stay": 1, "ship": 1, "res": 0},         # 船を使わない
@@ -19,11 +19,13 @@ CASES = {
     "pack": {"boat": 1, "stay": 1, "ship": 1, "res": 1, "pack": 1},               # 塩と鉄あり、山の積み替え
     "smelt": {"boat": 1, "stay": 1, "ship": 1, "res": 1, "smelt": 1},             # 塩と鉄あり、精錬
     "both": {"boat": 1, "stay": 1, "ship": 1, "res": 1, "pack": 1, "smelt": 1},   # 塩と鉄あり、山の積み替えと精錬
+    "wood": {"boat": 1, "stay": 1, "ship": 1, "res": 1, "wood": 1},                # 塩と鉄あり、森の減少(いまの既定)
+    "wood-smelt": {"boat": 1, "stay": 1, "ship": 1, "res": 1, "smelt": 1, "wood": 1},
     "noboat-both": {"boat": 0, "stay": 1, "ship": 1, "res": 1, "pack": 1, "smelt": 1},
 }
 URL = (Path(__file__).resolve().parent.parent / "index.html").as_uri()
 LABEL = {"mouth": "河口", "ford": "浅瀬", "pass": "峠のふもと", "conf": "合流点", "coast": "海辺", "any3": "本の三つ", "res": "鉄と内陸の塩の産地",
-         "iron": "鉄の産地", "saltin": "内陸の塩の産地", "saltern": "塩を多く出す海辺", "hill": "山地の縁", "kiln": "精錬所",
+         "left": "森の残り", "salt1": "最大の塩の産地の割合", "iron": "鉄の産地", "saltin": "内陸の塩の産地", "saltern": "塩を多く出す海辺", "hill": "山地の縁", "kiln": "精錬所",
          "hillRest": "山地の縁(精錬所の近くを除く)", "passRest": "峠のふもと(精錬所の近くを除く)", "passPop": "峠のふもとの人口", "hillPop": "山地の縁の人口"}
 
 
@@ -42,9 +44,13 @@ def run(maps, salt=None):
         for s, names in maps:
             kind = ["range", "basin", "inner", "isle"][s % 4]
             for name in names:
-                pg.evaluate(f"__t.go('{kind}',{1000 + s * 37},{json.dumps({'nat': 1, 'pack': 0, 'smelt': 0, **CASES[name]})})")
+                pg.evaluate(f"__t.go('{kind}',{1000 + s * 37},{json.dumps({'nat': 1, 'pack': 0, 'smelt': 0, 'wood': 0, **CASES[name]})})")
                 pg.evaluate("__t.year(600)")
-                out.append((s, name, pg.evaluate("__t.ev()")))
+                ev = pg.evaluate("__t.ev()")
+                ev["left"] = [pg.evaluate("__t.left() ?? 1"), 1]
+                top = pg.evaluate("__t.salt()[0]")
+                ev["salt1"] = [top[3] if top else 0, 1]
+                out.append((s, name, ev, top))
         b.close()
     return out
 
@@ -60,10 +66,15 @@ if __name__ == "__main__":
     with ProcessPoolExecutor(a.jobs) as ex:
         rows = sorted((r for part in ex.map(run, [work[k :: a.jobs] for k in range(a.jobs)], [a.salt] * a.jobs) for r in part if r[2].pop("n")), key=lambda r: r[:2])
     for name in a.cases:
-        tot, es = defaultdict(lambda: [0, 0]), [e for _, c, e in rows if c == name]
+        tot, es = defaultdict(lambda: [0, 0]), [e for _, c, e, _ in rows if c == name]
         for e in es:
             for k, v in e.items():
                 tot[k][0] += v[0]
                 tot[k][1] += v[1]
         m = len(es)
         print(name, f"{m}枚", "  ".join(f"{LABEL[k]} {v[0] / m:.0%}/{v[1] / m:.0%}" for k, v in tot.items()), flush=True)
+    # 同じ地図、同じ年で、森の減少のあるなしだけを変えて、最大の塩の産地を比べる
+    if {"res", "wood"} <= set(a.cases):
+        A, B = ({r[0]: r[3] for r in rows if r[1] == c} for c in ("res", "wood"))
+        far = [s for s in A if A[s] and B.get(s) and ((A[s][1] - B[s][1]) ** 2 + (A[s][2] - B[s][2]) ** 2) ** 0.5 > 6]
+        print(f"最大の塩の産地が15kmより離れた所に変わった地図 {len(far)}/{len(A)}、内陸が最大の地図 {sum(v and v[0] == '内陸' for v in A.values())} → {sum(v and v[0] == '内陸' for v in B.values())}")

@@ -114,6 +114,21 @@ with sync_playwright() as p:
     pg.evaluate("__t.year(600)")
     check("塩を多く出す所が計算で出て、年を戻しても同じ", len(salt) > 0 and pg.evaluate("__t.salt()") == salt, salt)
 
+    def wood():
+        return pg.inner_text("#s4"), pg.evaluate("document.getElementById('c').toDataURL().length")
+
+    late = wood()
+    pg.evaluate("__t.year(100)")
+    early = wood()
+    pg.evaluate("__t.year(600)")
+    check("森が減り、年を戻すと元に戻る", int(early[0][:-1]) > int(late[0][:-1]) and wood() == late, f"{early[0]} → {late[0]}")
+    pg.uncheck("#o_wood")
+    idle()
+    check("森の減少を外すと歴史が変わる", history() != with_res)
+    pg.check("#o_wood")
+    idle()
+    check("森の減少を戻すと同じ歴史になる", history() == with_res)
+
     pg.check("#o_pack")
     idle()
     pg.check("#o_smelt")
