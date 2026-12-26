@@ -22,12 +22,12 @@ CASES = {
     "noboat-both": {"boat": 0, "stay": 1, "ship": 1, "res": 1, "pack": 1, "smelt": 1},
 }
 URL = (Path(__file__).resolve().parent.parent / "index.html").as_uri()
-LABEL = {"mouth": "河口", "ford": "浅瀬", "pass": "峠のふもと", "conf": "合流点", "coast": "海辺", "any3": "本の三つ", "res": "産地",
-         "iron": "鉄の産地", "hill": "山地の縁", "kiln": "精錬所",
+LABEL = {"mouth": "河口", "ford": "浅瀬", "pass": "峠のふもと", "conf": "合流点", "coast": "海辺", "any3": "本の三つ", "res": "鉄と内陸の塩の産地",
+         "iron": "鉄の産地", "saltin": "内陸の塩の産地", "saltern": "塩を多く出す海辺", "hill": "山地の縁", "kiln": "精錬所",
          "hillRest": "山地の縁(精錬所の近くを除く)", "passRest": "峠のふもと(精錬所の近くを除く)", "passPop": "峠のふもとの人口", "hillPop": "山地の縁の人口"}
 
 
-def run(maps):
+def run(maps, salt=None):
     """地図の番号ごとに、頼まれた条件をまとめて計算する"""
     out = []
     with sync_playwright() as p:
@@ -37,6 +37,8 @@ def run(maps):
         pg.wait_for_timeout(300)
         pg.wait_for_function("document.getElementById('busy').hidden", timeout=90000)
         pg.evaluate("__t.gates([])")
+        if salt is not None:
+            pg.evaluate(f"__t.coef({{climate:{salt}}})")
         for s, names in maps:
             kind = ["range", "basin", "inner", "isle"][s % 4]
             for name in names:
@@ -51,11 +53,12 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("cases", nargs="*", default=list(CASES))
     ap.add_argument("--maps", type=int, default=40)
+    ap.add_argument("--salt", type=float, help="塩を作る手間の気候による差(既定40)を変えて試す")
     ap.add_argument("--jobs", type=int, default=4)
     a = ap.parse_args()
     work = [(s, a.cases) for s in range(a.maps)]
     with ProcessPoolExecutor(a.jobs) as ex:
-        rows = sorted((r for part in ex.map(run, [work[k :: a.jobs] for k in range(a.jobs)]) for r in part if r[2].pop("n")), key=lambda r: r[:2])
+        rows = sorted((r for part in ex.map(run, [work[k :: a.jobs] for k in range(a.jobs)], [a.salt] * a.jobs) for r in part if r[2].pop("n")), key=lambda r: r[:2])
     for name in a.cases:
         tot, es = defaultdict(lambda: [0, 0]), [e for _, c, e in rows if c == name]
         for e in es:

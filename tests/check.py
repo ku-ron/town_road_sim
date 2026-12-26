@@ -109,6 +109,11 @@ with sync_playwright() as p:
     idle()
     check("戻すと同じ歴史になる", history() == with_res)
 
+    salt = pg.evaluate("__t.salt()")
+    pg.evaluate("__t.year(200)")
+    pg.evaluate("__t.year(600)")
+    check("塩を多く出す所が計算で出て、年を戻しても同じ", len(salt) > 0 and pg.evaluate("__t.salt()") == salt, salt)
+
     pg.check("#o_pack")
     idle()
     pg.check("#o_smelt")
