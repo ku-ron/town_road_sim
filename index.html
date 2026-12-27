@@ -20,10 +20,10 @@ input[type=range],input[type=checkbox]{accent-color:var(--accbg)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>
 <style>
-.top{background:var(--sea);color:#fff;padding:16px max(16px,2.5vw);display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}
+.top{background:var(--sea);color:#fff;padding:16px max(16px,2.5vw);display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .top h1{font-size:clamp(24px,2vw,38px);margin-right:auto}
 .top label{display:flex;align-items:center;gap:8px;font-size:15px}
-.top select,.top button{background:#fff;color:#10272e;border-color:#fff}
+.top select{padding:0 8px}.top select,.top button{background:#fff;color:#10272e;border-color:#fff}
 .stage{display:grid;grid-template-columns:minmax(0,1fr)}
 .map{position:relative;background:var(--sea)}
 .map canvas{display:block;width:100%;height:auto;touch-action:pan-y}
@@ -44,16 +44,32 @@ input[type=range],input[type=checkbox]{accent-color:var(--accbg)}
 #why table{width:100%;border-collapse:collapse;margin:4px 0 8px;font-variant-numeric:tabular-nums}#why th{text-align:left;font-weight:400}#why td,#why thead th+th{text-align:right;width:4em}#why thead{color:var(--sub)}#why th i{display:inline-block;width:10px;height:10px;margin-right:6px}
 .bar{padding:12px max(16px,2.5vw);background:var(--soft);display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
 .bar label{display:flex;gap:6px;align-items:center;min-height:44px}
-#info{flex:1 1 300px;font-size:15px;min-height:3.2em;display:flex;align-items:center}
+#info{padding:8px max(16px,2.5vw);background:var(--soft);font-size:15px;min-height:4em;display:flex;align-items:center}
+#mb::after{content:"▾";margin-left:8px}#mb[aria-expanded=true]::after{content:"▴"}
+#more{flex:1 0 100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:0 40px}#more section{padding:16px 0 4px}#more h2{font-size:24px;margin-bottom:6px}#more p{margin:0 0 10px;max-width:46em;font-size:15px}
+.ck{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:0 16px}
+@media(max-width:600px){.top{gap:8px 12px}.top label{gap:6px}.bar{gap:6px 5px}.bar>button{padding:0 7px;font-size:14px}.bar>label{font-size:14px;min-height:36px;margin-right:6px}.bar .pc{display:none}#mb{flex:1 1 auto}}
 @media(min-width:1000px){.stage{grid-template-columns:minmax(0,1fr) 330px}.side{padding:18px 20px}#log{flex:1 1 0;height:auto;min-height:120px}}
 </style>
 <header class="top"><h1>街と道の地形シミュレーション</h1>
 <label>地形 <select id="preset"><option value="free">ランダム</option><option value="range" selected>大山脈</option><option value="wall">山脈の壁</option><option value="basin">盆地</option><option value="inner">内海</option><option value="isle">島</option></select></label>
-<label>街のでき方 <select id="o_nat"><option value="1">自然発生</option><option value="0">本の規則</option></select></label>
+<label>番号 <input id="num" aria-label="地図の番号" type="number" min="0" max="99999" inputmode="numeric"></label>
 <label>気候 <select id="zone"><option value="wet">湿潤</option><option value="mid" selected>中間</option><option value="dry">乾燥</option></select></label>
 <label>風 <select id="wind"><option value="1">西風</option><option value="-1">東風</option></select></label>
+<label>街のでき方 <select id="o_nat"><option value="1">自然発生</option><option value="0">本の規則</option></select></label>
 <button id="new">別の地形にする</button></header>
 <main>
+<div class="bar"><button data-m="look" aria-pressed="true">調べる</button><button data-m="up" aria-pressed="false">山を盛る</button><button data-m="down" aria-pressed="false">削る</button><button data-m="gate" aria-pressed="false">出入口を置く</button><button id="undo" disabled>元に戻す</button>
+<label><input type="checkbox" id="cand" checked>本の三つの立地</label><label><input type="checkbox" id="goods">人と荷の流れ<span class="pc">(紫は泊まる所)</span></label><label><input type="checkbox" id="climate">気候を塗る</label>
+<button id="mb" aria-expanded="false" aria-controls="more">くわしい設定</button>
+<div id="more" hidden>
+<section><h2>歴史の規則</h2>
+<p>チェックを変えると、歴史を0年からやり直します。それぞれの中身は、ページ下部の「八つの法則」にあります。</p>
+<div class="ck"><label class="nk"><input type="checkbox" id="o_stay" checked>難所の手前で泊まる</label><label class="nk"><input type="checkbox" id="o_boat" checked>海と大きな川で船を使う</label><label class="nk"><input type="checkbox" id="o_ship" checked>積み替えに人手がいる</label><label class="nk"><input type="checkbox" id="o_res" checked>塩と鉄を運ぶ</label><label class="nk"><input type="checkbox" id="o_wood" checked>薪と畑で森が減る</label><label class="nk"><input type="checkbox" id="o_pack">山地に出入りする所で荷を積み替える</label><label class="nk"><input type="checkbox" id="o_smelt">鉄の精錬に人手がいる(塩と鉄を運ぶとき)</label><label class="bk"><input type="checkbox" id="o_mouth" checked>河口</label><label class="bk"><input type="checkbox" id="o_pass" checked>峠のふもと</label><label class="bk"><input type="checkbox" id="o_ford" checked>浅瀬</label><label><input type="checkbox" id="o_inn" checked>宿場と渡河点の街</label></div></section>
+<section><h2>画面外との出入口</h2>
+<p>地図の外にある国との行き来です。荷は出入口から入り、中の街へ運ばれるほか、別の出入口へ通り抜けます。海の端に置けば航路、陸の端に置けば街道になります。変更すると歴史を0年からやり直します。</p>
+<ul id="gl"></ul><div class="row"><button id="g_rn">地図に合わせて置く</button><button id="g_ew">東西に置き直す</button><button id="g_no">すべて消す</button></div></section>
+</div></div>
 <div class="stage"><div class="map"><canvas id="c" width="1440" height="900" role="img" aria-label="地形と街と道の地図"></canvas><div id="busy">地形を計算しています…</div></div>
 <div class="side"><div class="year"><span id="y">0</span><small>年</small></div>
 <dl class="st"><div><dt>街と宿</dt><dd id="s1">0</dd></div><div><dt>総人口</dt><dd id="s2">0</dd></div><div><dt>道の長さ</dt><dd id="s3">0 km</dd></div><div id="s4b" hidden><dt>森の残り</dt><dd id="s4">100%</dd></div></dl>
@@ -61,12 +77,9 @@ input[type=range],input[type=checkbox]{accent-color:var(--accbg)}
 <div class="row"><button id="play" class="main">再生</button><button id="zero">最初から</button><select id="sp" aria-label="速さ"><option value="5">ゆっくり</option><option value="12" selected>ふつう</option><option value="40">速い</option></select><button id="vopen">動画を保存</button></div>
 <section id="why" hidden></section>
 <ul id="log" aria-label="年代記"></ul></div></div>
-<div class="bar"><button data-m="look" aria-pressed="true">調べる</button><button data-m="up" aria-pressed="false">山を盛る</button><button data-m="down" aria-pressed="false">削る</button><button data-m="gate" aria-pressed="false">出入口を置く</button><button id="undo" disabled>元に戻す</button>
-<label><input type="checkbox" id="cand" checked>本の三つの立地</label><label><input type="checkbox" id="goods">人と荷の流れ(紫は泊まる所)</label><label><input type="checkbox" id="climate">気候を塗る</label>
-<label>地図の番号 <input id="num" type="number" min="0" max="99999" inputmode="numeric"></label>
-<div id="info" aria-live="polite"></div></div>
+<div id="info" aria-live="polite"></div>
 <style>
-#num{width:6.5em;min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:4px;background:var(--bg);font-size:16px}
+#num{width:5.2em;min-height:44px;padding:0 8px;border:1px solid #fff;border-radius:4px;background:#fff;color:#10272e;font-size:16px;color-scheme:light}
 #vd{border:0;border-radius:6px;padding:24px;width:min(92vw,560px);background:var(--bg);color:var(--ink)}#vd::backdrop{background:#0d2830b3}
 #vd h2{font-size:28px;margin-bottom:12px}#vd p{margin:0 0 14px}#vd label{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
 #vd video{display:block;width:100%;margin-bottom:14px;background:var(--sea)}#vd progress{width:100%;height:14px;accent-color:var(--accbg)}[hidden]{display:none!important}
@@ -84,16 +97,11 @@ input[type=range],input[type=checkbox]{accent-color:var(--accbg)}
 .rules li{border-top:2px solid var(--ink);padding-top:10px}
 .rules h3{margin:0 0 4px;font-size:18px;line-height:1.4}.rules li p{margin:0 0 8px;font-size:15px}
 .rules .k{font-size:14px;color:var(--sub);margin:0}.rules .v{font-weight:700;color:var(--acc)}
-.rules label{display:flex;gap:8px;align-items:center;min-height:36px;font-size:15px}
 </style>
 <style>
-.gt{padding:20px max(16px,2.5vw) 24px;border-bottom:1px solid var(--line)}.gt h2{font-size:26px;margin-bottom:6px}.gt p{margin:0 0 12px;max-width:46em}
-#gl{list-style:none;margin:0 0 12px;padding:0}#gl li{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}#gl b{min-width:9.5em}
-#gl label{display:flex;gap:6px;align-items:center}#gl input{width:5.4em;min-height:44px;padding:0 8px;border:1px solid var(--line);border-radius:4px;background:var(--bg);font-size:16px}#gl em{font-style:normal;font-size:14px;color:var(--acc)}
+#gl{list-style:none;margin:0 0 12px;padding:0}#gl li{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}#gl b{min-width:6.5em}#gl select,#gl button{padding:0 8px}
+#gl label{display:flex;gap:6px;align-items:center}#gl input{width:4.4em;min-height:44px;padding:0 8px;border:1px solid var(--line);border-radius:4px;background:var(--bg);font-size:16px}#gl em{font-style:normal;font-size:14px;color:var(--acc)}
 </style>
-<section class="gt"><h2>画面外との出入口</h2>
-<p>地図の外にある国との行き来です。荷は出入口から入り、中の街へ運ばれるほか、別の出入口へ通り抜けます。海の端に置けば航路、陸の端に置けば街道になります。変更すると歴史を0年からやり直します。</p>
-<ul id="gl"></ul><div class="row"><button id="g_rn">地図に合わせて置く</button><button id="g_ew">東西に置き直す</button><button id="g_no">すべて消す</button></div></section>
 <style>
 .ev{background:var(--sea);color:#fff;padding:clamp(28px,4vw,48px) max(16px,2.5vw)}.ev h2{font-size:32px;margin-bottom:8px}.ev p{max-width:44em;margin:0 0 20px}
 #bars{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:20px 30px}.er h3{margin:0 0 6px;font-size:18px}
@@ -109,7 +117,7 @@ input[type=range],input[type=checkbox]{accent-color:var(--accbg)}
 <p style="margin:14px 0 0">薪と畑で森が減り、薪を遠くから運ぶ街ほど養える人口が減るとすると、600年後の森は平均で74%残り、総人口は約2割少なくなります。大きい街がどんな地形にできるかは、ほとんど変わりません(河口22%から20%、海辺83%から86%)。人口が減ること自体は規則で、減り方の街ごとの差は計算の結果です。塩の作り場所は動きます。森を減らさない場合と同じ年で比べると、40枚のうち31枚で、最大の塩の産地が15kmより離れた所に変わりました。塩を多く出す海辺の近くにある大きい街は、4%から0%に減ります。薪の量や森の戻る速さは、見た目がもっともらしくなるように決めた値で、史実に合わせたものではありません。</p></section>
 <section class="rules"><h2>八つの法則と、この地図での結果</h2>
 <p>八つの法則は、山北篤『シナリオのためのファンタジー事典』の項目「地図と地名」をもとにしています。このページで「本」と書いているのは、この本のことです。</p>
-<p>「計算の結果」は、水や空気や人の動きを解いたら出てきたもの。「規則として指定」は、そうなるように書いたもの。後者がそのとおりに見えても、法則の裏づけにはなりません。チェックを外すと、その規則なしの歴史をやり直します。</p>
+<p>「計算の結果」は、水や空気や人の動きを解いたら出てきたもの。「規則として指定」は、そうなるように書いたもの。後者がそのとおりに見えても、法則の裏づけにはなりません。上の「くわしい設定」でチェックを外すと、その規則なしの歴史をやり直します。</p>
 <ol id="rules"></ol></section>
 </main>
 <script>
@@ -463,7 +471,7 @@ function draw(){x.drawImage(base,0,0);woods();const y=year,g=G,small=rec?1.1:cv.
  $('y').textContent=Math.floor(y);$('s1').textContent=T.length;$('s2').textContent=(Math.round(total/100)*100).toLocaleString();$('s3').textContent=Math.round(len).toLocaleString()+' km';$('yr').value=y;const lf=left();$('s4b').hidden=lf===null;if(lf!==null)$('s4').textContent=pc(lf,1);
  const L=sim.log.filter(e=>e.y<=y).sort((a,b)=>b.y-a.y),key=L.length+':'+sim.uid+':'+Math.floor(y/10);if(key!=draw.k){draw.k=key;$('log').innerHTML=L.slice(0,80).map(e=>`<li><b>${Math.floor(e.y)}年</b><span>${e.s}</span></li>`).join('')||'<li><b>0年</b><span>まだ誰もいない</span></li>';live(T)}}
 const R=[['河は低いほうへ流れる','規則として指定','流れ先をいつも低いほうに取り、必ず海か地図の外まで届かせています。平地での蛇行は、見た目のために加えた線です。'],['平地は河口のあたりに広がる','規則として指定','低い川沿いには土砂が積もるものとして、大きな川ほど広く平らにし、河口の先には三角州を置いています。'],['盆地の水は谷を刻んで出ていく','計算の結果','必ず海か地図の外へ出る、という前提だけを置いています。窪地に水がたまり、いちばん低い縁からあふれ、そこが削れて谷になります。'],['北は寒く、南は暑い','規則として指定','緯度と標高で気温を決め、寒さは畑の実りを減らします。'],['街ができる三つの場所','',''],['道は街と街を結ぶ','規則として指定','人口が多く近い街どうしから、手間が最小の経路で道を通します。'],['道に宿ができ、街に育つ','規則として指定',''],['砂漠と湿地は隣り合わない','計算の結果','湿った風が山で雨を落とし、風下が乾きます。季節で変わる風と、海からの距離も数えるので、海に近い土地は砂漠になりにくくなります。']];
-$('rules').innerHTML=R.map((r,i)=>`<li><h3>${i+1}. ${r[0]}</h3><p id="t${i}">${r[2]}</p>${i==4?'<label class="nk"><input type="checkbox" id="o_stay" checked>難所の手前で泊まる</label><label class="nk"><input type="checkbox" id="o_boat" checked>海と大きな川で船を使う</label><label class="nk"><input type="checkbox" id="o_ship" checked>積み替えに人手がいる</label><label class="nk"><input type="checkbox" id="o_res" checked>塩と鉄を運ぶ</label><label class="nk"><input type="checkbox" id="o_wood" checked>薪と畑で森が減る</label><label class="nk"><input type="checkbox" id="o_pack">山地に出入りする所で荷を積み替える</label><label class="nk"><input type="checkbox" id="o_smelt">鉄の精錬に人手がいる(塩と鉄を運ぶとき)</label>'+['mouth','pass','ford'].map(k=>`<label class="bk"><input type="checkbox" id="o_${k}" checked>${TYPE[k][0]}</label>`).join(''):i==6?'<label><input type="checkbox" id="o_inn" checked>宿場と渡河点の街</label>':''}<p class="v" id="v${i}"></p><p class="k" id="k${i}">${r[1]}</p></li>`).join('');
+$('rules').innerHTML=R.map((r,i)=>`<li><h3>${i+1}. ${r[0]}</h3><p id="t${i}">${r[2]}</p><p class="v" id="v${i}"></p><p class="k" id="k${i}">${r[1]}</p></li>`).join('');
 function rules(){const n=opt.nat;$('t4').textContent=n?'場所は指定していません。村の位置は畑の実りだけで決め、人と荷が手間の少ない筋を通り、積み替え、宿泊、往来の多い所に街ができます。'+(opt.res?'塩は、海辺ならどこでも作れるとし、作る手間を気候、岸の傾き、河口からの近さで指定しています。どの海辺が塩を多く出すかは、作って運ぶ手間から計算した結果です(丸い印)。鉄と内陸の塩の産地は、規則として置いています(四角い印)。この地図には内陸の塩が'+(G?.res.some(m=>m.k=='salt')?'あります':'ありません')+'。どちらも、産地に街を置く指定はしていません。':'')+(opt.wood?'森は、街の薪、鉄、塩のために近い所から伐られ、畑にならなければ少しずつ戻ります。周りに森が残っている所ほど早く戻ります。薪を遠くから運ぶ街ほど、養える人口が減ります。使う量、戻る速さ、人口への効き方は規則、どこの森が減り、どの街が伸び悩むかは計算の結果です。'+(opt.res?'森が減ると薪を集める手間が増え、塩の作り場所や精錬所の選び方にはね返ります。':''):'')+(opt.pack?'山地の出入り口では、荷車と人馬の積み替えに人手がいると指定しています。':'')+(opt.res&&opt.smelt?'精錬所(炉)は、鉱石と炭と鉄を運ぶ手間がいちばん小さい所を計算で選び、そこに人手がいると指定しています。':''):'河口、峠のふもと、浅瀬を候補にして、そこに街を置きます。';$('t6').textContent=n&&opt.stay?'一日に歩ける手間に限りがあり、山地と大きな川の途中では泊まれない、とだけ決めています。越えきれない人が手前で泊まり、そこに宿ができます。':'約30km(徒歩一日)ごとの宿と、川を渡る所の街を置いています。';$('k6').textContent=n&&opt.stay?'仕組みは指定、場所は計算の結果':'規則として指定';$('k4').textContent=n?'街の場所は計算の結果(上に詳しい比較)':'規則として指定';document.querySelectorAll('.nk').forEach(e=>e.hidden=!n);document.querySelectorAll('.bk').forEach(e=>e.hidden=n);$('ev').hidden=!n}
 const pc=(a,b)=>b?Math.round(a/b*100)+'%':'–';
 function facts(){const g=G,L=g.ord;let na=0,nf=0,af=0,adj=0;const mouths=L.filter(i=>g.sea[g.rc[i]]&&g.Q[i]>g.big*.7),flat=i=>g.sl[i]<.006;const tn=[0,0],ts=[0,0];
@@ -488,8 +496,9 @@ function build(go,saved=[]){busy(async()=>{hist=[];ops=[];w0=saved.length?w0:+$(
 const act=(o,go)=>busy(async()=>{ops.push(o);apply(o);await show(go)});
 const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
 function setPlay(v){playing=v;$('play').textContent=v?'一時停止':'再生'}
+$('mb').onclick=()=>{const v=$('more').hidden;$('more').hidden=!v;$('mb').setAttribute('aria-expanded',v)};
 const BN=['海','湿地','草原','森','砂漠','寒地','岩山'];
-function tell(){why(null);if(mode=='gate'){$('info').textContent=opt.nat?'地図を押すと、いちばん近い端に出入口ができます(6か所まで)。':'出入口は、街のでき方が「自然発生」のときだけ働きます。';return}if(mode!='look'){$('info').textContent=mode=='up'?'地図の上をなぞると山ができます。指を離すと川と気候を計算し直します。':'地図の上をなぞると土地が低くなります。削りきると海になります。';return}
+function tell(){why(null);if(mode=='gate'){$('info').textContent=opt.nat?'地図を押すと、いちばん近い端に出入口ができます(6か所まで)。大きさや期間は、上の「くわしい設定」で変えられます。':'出入口は、街のでき方が「自然発生」のときだけ働きます。';return}if(mode!='look'){$('info').textContent=mode=='up'?'地図の上をなぞると山ができます。指を離すと川と気候を計算し直します。':'地図の上をなぞると土地が低くなります。削りきると海になります。';return}
  if(pick<0){$('info').textContent='地図を押すと、その土地や街のことがわかります。';return}const t=sim.towns.filter(t=>t.born<=year&&dist(t.i,pick)<4).sort((a,b)=>dist(a.i,pick)-dist(b.i,pick))[0],i=pick,m=sim.mines.find(m=>dist(m.i,i)<3),sa=salterns().find(q=>dist(q[0],i)<3);why(t);
  $('info').textContent=t?`${t.name}:${Math.floor(t.born)}年にできた街。理由は、${opt.nat&&TYPE[t.type]&&t.D?'人と荷が集まったから。場所は'+(t.type=='plain'?'本の三つの立地から外れた所':TYPE[t.type][0]):TYPE[t.type][0]}。人口 約${(Math.round(popAt(t,year)/10)*10).toLocaleString()}人。`:kilns().some(q=>dist(q.i,i)<3)?'精錬所。山から来た鉱石を、ここで炭を使って鉄にします。':m?m.k=='salt'?`内陸の塩の産地(塩泉や岩塩)。${(v=>v?`いまは塩全体の約${pc(v[1],1)}を、10km以上先へ出しています。`:'いまは、海の塩のほうが安く届くので、遠くへはあまり出ていません。')(sim.flowAt(year)[2].find(q=>q[0]==m.i))}`:`${m.name}。ここから、人の数に応じた量が運び出されます。`:sa?`塩を多く出す海辺。塩全体の約${pc(sa[1],1)}を、10km以上先へ出しています。`:G.sea[i]?'海':`${(w=>w===undefined||G.bio[i]!=3?BN[G.bio[i]]:w<75?'森が伐られた土地':w<200?'まばらになった森':'森')(trees()?.[i])}${G.riv[i]?'を流れる川':''}。標高 約${Math.round(G.h[i]*300)*10}m、平均気温 ${G.T[i].toFixed(0)}℃、畑の実り ${pc(G.Y[i],1)}。`}
 // 街ができた理由。歴史の計算に使った値を、そのまま割合にして見せる

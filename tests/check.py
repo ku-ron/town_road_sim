@@ -29,7 +29,11 @@ with sync_playwright() as p:
         pg.wait_for_function("document.getElementById('busy').hidden", timeout=60000)
 
     def names():
-        return pg.locator("#gl b").all_inner_texts()
+        return pg.locator("#gl b").all_text_contents()
+
+    def panel(v):  # 「くわしい設定」を開く、閉じる
+        if (pg.get_attribute("#mb", "aria-expanded") == "true") != v:
+            pg.click("#mb")
 
     def number(n):
         pg.fill("#num", str(n))
@@ -49,16 +53,19 @@ with sync_playwright() as p:
     number(4)
     check("同じ番号で同じ隣国", names() == first, " ".join(first))
 
+    panel(True)
     pg.locator("#gl button").first.click()
     idle()
     edited = names()
     pg.reload()
     idle()
     check("変えた隣国が再読み込み後も残る", names() == edited)
+    panel(True)
     pg.click("#g_rn")
     idle()
     check("自動の配置に戻せる", names() == first)
 
+    panel(False)
     pg.evaluate("scrollTo(0,0)")
     pg.click("[data-m=up]")
     pg.mouse.move(400, 300)
@@ -100,6 +107,7 @@ with sync_playwright() as p:
     check("年を戻すと理由も変わり、進めると元に戻る", early != now and pg.inner_text("#why") == now)
 
     with_res = history()
+    panel(True)
     pg.uncheck("#o_res")
     idle()
     check("塩と鉄を外すと歴史が変わる", history() != with_res)
@@ -140,6 +148,7 @@ with sync_playwright() as p:
     pg.reload()
     idle()
     check("再読み込み後も設定と歴史が残る", pg.is_checked("#o_smelt") and history() == both)
+    panel(True)
     pg.uncheck("#o_pack")
     idle()
     pg.uncheck("#o_smelt")
